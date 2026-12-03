@@ -1,28 +1,52 @@
 # AND_WORLD
 
-A browser-based, top-down multiplayer play world. Walk around with WASD or arrow keys; when Firebase is configured, other players appear in near real time.
+A browser hangout world: walk around together and chat with whoever is nearby. Social-first — gather close, talk, hang out.
 
-## Quick start (solo / local)
-
-No Firebase required for basic movement.
+## Quick start (local / two tabs)
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the URL Vite prints (usually `http://localhost:5173`), pick a name, and click **Step inside**.
+Open the URL Vite prints (usually `http://localhost:5173`).
 
-- **Solo mode** runs when Firebase env vars are missing or still placeholders.
-- **Same-machine tabs** sync through `BroadcastChannel` (handy before Firebase is wired).
+### Test proximity chat with two clients (no Firebase)
+
+1. Open two browser tabs (or windows) on the same origin.
+2. Join with different names in each.
+3. Walk near each other and press **Enter**, type a short message, send.
+4. Speech bubbles appear above characters; the dock shows nearby lines.
+5. Walk far apart (~280px world units) — the other person’s lines drop from your dock and their bubble no longer counts as “nearby.” Your own bubble/log lines still show.
+
+Without Firebase, presence + chat sync across same-browser tabs via `BroadcastChannel`.
+
+### Test with Firebase (required for true online multiplayer)
+
+1. Configure `.env` (see below) and restart `npm run dev`.
+2. Open the app on two devices / browsers / private windows (not only same-tab BroadcastChannel).
+3. Join the same `VITE_ROOM_ID`, walk into range, chat.
+
+## Controls
+
+| Action | Input |
+|--------|--------|
+| Move | WASD or arrow keys |
+| Open chat | Enter |
+| Send | Enter while chat focused |
+| Leave chat / move again | Esc |
+
+Korean (and other) input is supported in the chat field.
 
 ## Firebase setup (shared multiplayer)
 
-1. [Create a Firebase project](https://console.firebase.google.com/).
-2. Add a **Web app** and copy the config object.
+Firebase project can already exist — paste **Web app** config into a local `.env` only (never commit secrets; do not paste keys into chat).
+
+1. [Firebase Console](https://console.firebase.google.com/) → your project.
+2. Add / use a **Web app** and copy the config object into `.env`.
 3. Enable **Authentication → Sign-in method → Anonymous**.
-4. Create a **Realtime Database** (not Firestore-only for this baseline). Start in **test mode** for dev, then tighten rules before production.
-5. Copy `.env.example` to `.env` and fill values from the Firebase console:
+4. Create a **Realtime Database** (this client uses RTDB, not Firestore-only).
+5. Copy `.env.example` → `.env` and fill:
 
 | Variable | Source |
 |----------|--------|
@@ -35,7 +59,7 @@ Open the URL Vite prints (usually `http://localhost:5173`), pick a name, and cli
 | `VITE_FIREBASE_APP_ID` | Web app config |
 | `VITE_ROOM_ID` | Optional room slug (default `lobby`) |
 
-6. Suggested dev **Realtime Database rules** (restrict before launch):
+6. Suggested **Realtime Database rules** (tighten before production):
 
 ```json
 {
@@ -44,8 +68,20 @@ Open the URL Vite prints (usually `http://localhost:5173`), pick a name, and cli
       "$roomId": {
         "players": {
           "$uid": {
-            ".read": true,
-            ".write": "$uid === auth.uid"
+            ".read": "auth != null",
+            ".write": "auth != null && $uid === auth.uid"
+          }
+        },
+        "messages": {
+          ".read": "auth != null",
+          "$msgId": {
+            ".write": "auth != null && (
+              (!data.exists() && newData.child('senderId').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 80) ||
+              (data.exists() && (
+                data.child('senderId').val() === auth.uid ||
+                data.child('expiresAt').val() < now
+              ))
+            )"
           }
         }
       }
@@ -56,7 +92,14 @@ Open the URL Vite prints (usually `http://localhost:5173`), pick a name, and cli
 
 7. Restart `npm run dev` after changing `.env`.
 
-Player records live at `rooms/{VITE_ROOM_ID}/players/{uid}` with `name`, `x`, `y`, `color`, and `updatedAt`. Entries are removed on disconnect via `onDisconnect`.
+### Data paths
+
+| Path | Purpose |
+|------|---------|
+| `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `updatedAt` (removed on disconnect) |
+| `rooms/{roomId}/messages/{msgId}` | Ephemeral speech: `senderId`, `senderName`, `text`, `x`, `y`, `createdAt`, `expiresAt` |
+
+Messages are short-lived (~18s). Clients filter by a **~280px proximity radius** (own messages always visible) and periodically prune expired RTDB nodes.
 
 ## Scripts
 
@@ -69,17 +112,17 @@ Player records live at `rooms/{VITE_ROOM_ID}/players/{uid}` with `name`, `x`, `y
 ## Stack
 
 - [Vite](https://vitejs.dev/) + TypeScript
-- [Phaser 3](https://phaser.io/) — movement and world rendering
-- [Firebase](https://firebase.google.com/) — anonymous auth + Realtime Database presence
+- [Phaser 3](https://phaser.io/) — movement, world, speech bubbles
+- [Firebase](https://firebase.google.com/) — anonymous auth + Realtime Database presence/chat
 
 ## Project layout
 
 ```
 src/
   config/       env + Firebase init
-  net/          presence (Firebase + mock fallback)
+  net/          presence + proximity chat (Firebase + mock)
   game/         Phaser boot + World scene
-  ui/           HUD / join shell
+  ui/           HUD / join / chat dock
 ```
 
 ## License

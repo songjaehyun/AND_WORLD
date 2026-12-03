@@ -1,10 +1,15 @@
 import Phaser from 'phaser';
+import type { ChatClient } from '../net/chatTypes';
 import type { PresenceClient } from '../net/types';
 import { WorldScene } from './scenes/WorldScene';
 
 let game: Phaser.Game | null = null;
 
-export function bootGame(presence: PresenceClient): Phaser.Game {
+export function bootGame(
+  presence: PresenceClient,
+  chat: ChatClient,
+  displayName: string,
+): Phaser.Game {
   if (game) {
     game.destroy(true);
     game = null;
@@ -25,7 +30,11 @@ export function bootGame(presence: PresenceClient): Phaser.Game {
     scene: [WorldScene],
   });
 
-  game.scene.start('World', { presence });
+  game.scene.start('World', { presence, chat, displayName });
+  return game;
+}
+
+export function getGame(): Phaser.Game | null {
   return game;
 }
 

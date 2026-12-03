@@ -1,11 +1,15 @@
 import './style.css';
-import { bootGame } from './game/bootGame';
+import { bootGame, getGame } from './game/bootGame';
 import { SPAWN } from './game/constants';
+import { createChatClient } from './net/createChat';
 import { createPresenceClient } from './net/createPresence';
+import type { ChatClient } from './net/chatTypes';
 import type { PresenceClient } from './net/types';
+import { showChatDock, wireChatDock } from './ui/chatDock';
 import { hideJoinScreen, setJoinHint, setPlayerCount, showHud } from './ui/shell';
 
 let presence: PresenceClient | null = null;
+let chat: ChatClient | null = null;
 
 function displayNameInput(): HTMLInputElement | null {
   return document.querySelector('#display-name');
@@ -26,10 +30,17 @@ async function onJoin(): Promise<void> {
   try {
     presence = await createPresenceClient();
     await presence.connect(name, SPAWN);
+    chat = await createChatClient(presence.selfId, presence.mode === 'online');
+
     showHud(presence.mode);
     hideJoinScreen();
-    bootGame(presence);
+    showChatDock();
+    bootGame(presence, chat, name);
     presence.subscribe((players) => setPlayerCount(players));
+
+    wireChatDock((text) => {
+      getGame()?.events.emit('and-world:send-chat', text);
+    });
   } catch (err) {
     console.error(err);
     btn.disabled = false;
@@ -48,5 +59,6 @@ function wireUi(): void {
 wireUi();
 
 window.addEventListener('beforeunload', () => {
+  void chat?.disconnect();
   void presence?.disconnect();
 });

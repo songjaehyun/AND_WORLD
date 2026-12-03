@@ -17,9 +17,12 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # This repo uses git object-format sha256; older checkout inits as sha1 and fails fetch.
+    env:
+      GIT_DEFAULT_HASH: sha256
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node
         uses: actions/setup-node@v4

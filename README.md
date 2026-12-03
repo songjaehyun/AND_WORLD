@@ -1,6 +1,6 @@
 # AND_WORLD
 
-A browser **3D** hangout world: walk a shared clearing together and chat with whoever is nearby. Social-first — gather close, talk, hang out.
+A browser **3D** hangout world: walk a shared clearing together and chat with whoever is nearby. Social-first — gather close, talk, hang out. Buy and equip procedural cosmetics from a shop / wardrobe overlay.
 
 ## Play here
 
@@ -26,6 +26,10 @@ Do **not** commit `.env`. Add these repository secrets (**Settings → Secrets a
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Web app config |
 | `VITE_FIREBASE_APP_ID` | Web app config |
 | `VITE_ROOM_ID` | Optional (default `lobby`) |
+| `VITE_ADMIN_USERNAME` | Optional (default `kohom0`) |
+| `VITE_ADMIN_EMAIL` | Firebase admin account email |
+
+Do **not** put a real admin password into Pages-bound `VITE_*` secrets for production. Use Firebase Email/Password for the admin user and RTDB `admins/{uid}: true`. A client-only shared password on public Pages is weak.
 
 Also in Firebase Console → Authentication → Settings → **Authorized domains**, add `songjaehyun.github.io`.
 
@@ -33,26 +37,42 @@ Also in Firebase Console → Authentication → Settings → **Authorized domain
 
 ```bash
 npm install
+cp .env.example .env   # fill Firebase and/or local admin placeholders
 npm run dev
 ```
 
 Open the URL Vite prints (usually `http://localhost:5173`).
 
+### Register / log in (players)
+
+1. **Sign up** with username (login id), password, nickname (shown in the hangout), and email (stored for later recovery).
+2. Or **Log in** with username + password.
+3. Coins start at a small test balance. Shop → buy → Wardrobe → equip hat / clothes / shoes.
+4. Open a second tab, log in as another account (or the same in mock — use another signup), walk near, confirm the equipped look syncs.
+
+### Admin login (separate gate)
+
+1. Open the **Admin** tab on the join screen (not the player forms).
+2. Username defaults to configured `VITE_ADMIN_USERNAME` (placeholder / default `kohom0`).
+3. Password comes only from local `.env` / secrets — never from the repo.
+4. **Firebase path:** Email/Password user + RTDB `admins/{uid}: true` → unlimited coins (`∞` in UI).
+5. **Mock path (no Firebase):** set `VITE_ADMIN_PASSWORD` in `.env` for local testing only.
+
+Production should rely on Firebase Auth + authorized domains + RTDB rules so only admin UIDs get unlimited economy writes. Client-side password checks alone are not enough on public Pages.
+
+### Stubbed (not in this release)
+
+- **Ad-reward coin earn** — `requestEarnStub` / “Earn coins (ads later)” button.
+- **Email recovery codes** — “Find id / password via email (soon)”; email is stored on the profile for a future code flow.
+
 ### Test proximity chat with two clients (no Firebase)
 
-1. Open two browser tabs (or windows) on the same origin.
-2. Join with different names in each.
-3. Walk near each other and press **Enter**, type a short message, send.
-4. Speech bubbles appear above characters; the dock shows nearby lines.
-5. Walk far apart (~280 world units on the ground plane) — the other person’s lines drop from your dock and their bubble no longer counts as “nearby.” Your own bubble/log lines still show.
+1. Sign up / log in on two tabs with different accounts.
+2. Walk near each other and press **Enter**, type a short message, send.
+3. Speech bubbles appear above characters; the dock shows nearby lines.
+4. Walk far apart (~280 world units) — distant lines drop. Your own bubble/log lines still show.
 
-Without Firebase, presence + chat sync across same-browser tabs via `BroadcastChannel`.
-
-### Test with Firebase (required for true online multiplayer)
-
-1. Configure `.env` (see below) and restart `npm run dev`.
-2. Open the app on two devices / browsers / private windows (not only same-tab BroadcastChannel).
-3. Join the same `VITE_ROOM_ID`, walk into range, chat.
+Without Firebase, presence + chat sync across same-browser tabs via `BroadcastChannel`. Accounts and economy persist in `localStorage` for that browser.
 
 ## Controls
 
@@ -61,36 +81,47 @@ Without Firebase, presence + chat sync across same-browser tabs via `BroadcastCh
 | Move | WASD or arrow keys |
 | Open chat | Enter |
 | Send | Enter while chat focused |
-| Leave chat / move again | Esc |
+| Leave chat / close panels / move again | Esc |
+| Shop / Wardrobe | HUD buttons (overlays; hangout stays visible) |
 
-Korean (and other) input is supported in the chat field. Movement pauses while the chat input is focused.
+Korean (and other) input is supported in the chat field. Movement pauses while chat or economy panels are focused.
 
-## Firebase setup (shared multiplayer)
-
-Firebase project can already exist — paste **Web app** config into a local `.env` only (never commit secrets; do not paste keys into chat).
+## Firebase setup (shared multiplayer + accounts)
 
 1. [Firebase Console](https://console.firebase.google.com/) → your project.
 2. Add / use a **Web app** and copy the config object into `.env`.
-3. Enable **Authentication → Sign-in method → Anonymous**.
-4. Create a **Realtime Database** (this client uses RTDB, not Firestore-only).
-5. Copy `.env.example` → `.env` and fill:
-
-| Variable | Source |
-|----------|--------|
-| `VITE_FIREBASE_API_KEY` | Web app config |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Web app config |
-| `VITE_FIREBASE_DATABASE_URL` | Realtime Database URL |
-| `VITE_FIREBASE_PROJECT_ID` | Web app config |
-| `VITE_FIREBASE_STORAGE_BUCKET` | Web app config |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Web app config |
-| `VITE_FIREBASE_APP_ID` | Web app config |
-| `VITE_ROOM_ID` | Optional room slug (default `lobby`) |
-
-6. Suggested **Realtime Database rules** (tighten before production):
+3. Enable **Authentication → Sign-in method → Email/Password** (required for player + admin accounts). Anonymous may remain enabled as a fallback but hangout entry is account-based.
+4. Create a **Realtime Database**.
+5. Copy `.env.example` → `.env` and fill (including admin placeholders — never real secrets in git).
+6. **Seed an admin user outside the repo:** create the Email/Password user in Console, copy its uid, set `admins/{uid}: true` in RTDB. Set `VITE_ADMIN_EMAIL` to that user’s email and `VITE_ADMIN_USERNAME=kohom0` (or your chosen login id).
+7. Suggested **Realtime Database rules** (tighten before production):
 
 ```json
 {
   "rules": {
+    "usernames": {
+      "$name": {
+        ".read": true,
+        ".write": "!data.exists() && auth != null && newData.child('uid').val() === auth.uid"
+      }
+    },
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "profile": {
+          ".write": "auth != null && auth.uid === $uid"
+        },
+        "economy": {
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
     "rooms": {
       "$roomId": {
         "players": {
@@ -117,16 +148,18 @@ Firebase project can already exist — paste **Web app** config into a local `.e
 }
 ```
 
-7. Restart `npm run dev` after changing `.env`.
+Note: unlimited admin coins are enforced in the client when `admins/{uid}` is true; production should also constrain economy writes with rules / Cloud Functions so non-admins cannot mint coins.
 
 ### Data paths
 
 | Path | Purpose |
 |------|---------|
-| `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `updatedAt` (removed on disconnect) |
-| `rooms/{roomId}/messages/{msgId}` | Ephemeral speech: `senderId`, `senderName`, `text`, `x`, `y`, `createdAt`, `expiresAt` |
-
-Presence `x`/`y` are ground-plane coordinates (Three.js `x` / `z`). Messages are short-lived (~18s). Clients filter by a **~280 unit proximity radius** (own messages always visible) and periodically prune expired RTDB nodes.
+| `usernames/{username}` | Login index: `uid`, `email` |
+| `users/{uid}/profile` | `username`, `nickname`, `email`, `createdAt` |
+| `users/{uid}/economy` | `coins`, `owned[]`, `equipped{hat,clothes,shoes}` |
+| `admins/{uid}` | `true` for admin unlimited coins |
+| `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `equipped`, `updatedAt` |
+| `rooms/{roomId}/messages/{msgId}` | Ephemeral speech |
 
 ## Scripts
 
@@ -142,18 +175,20 @@ Deploy: `.github/workflows/deploy-pages.yml` on every push to `main` (and `workf
 
 - [Vite](https://vitejs.dev/) + TypeScript
 - [Three.js](https://threejs.org/) — 3D clearing, procedural characters, camera follow
-- [Firebase](https://firebase.google.com/) — anonymous auth + Realtime Database presence/chat
+- [Firebase](https://firebase.google.com/) — Email/Password auth + Realtime Database presence/chat/economy
 
-Characters are original procedural meshes (no third-party IP).
+Characters and cosmetics are original procedural meshes (no third-party IP).
 
 ## Project layout
 
 ```
 src/
+  auth/         player signup/login + recovery stub; admin entry wiring
   config/       env + Firebase init
+  economy/      catalog, coins, shop logic, admin gate helpers, earn stub
   net/          presence + proximity chat (Firebase + mock)
   world/        Three.js boot, environment, characters, overlays
-  ui/           HUD / join / chat dock
+  ui/           auth screen, HUD, shop/wardrobe panels, chat dock
 ```
 
 ## License

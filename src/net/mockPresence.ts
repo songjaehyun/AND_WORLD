@@ -1,13 +1,26 @@
+import { emptyLoadout, type EquippedLoadout } from '../economy/types';
 import { pickPlayerColor } from './playerColors';
-import type { ConnectionMode, PlayerState, PresenceClient } from './types';
+import {
+  normalizeEquipped,
+  type ConnectionMode,
+  type PlayerState,
+  type PresenceClient,
+} from './types';
 
-const CHANNEL = 'and-world-presence-v1';
+const CHANNEL = 'and-world-presence-v2';
 const TICK_MS = 400;
 const STALE_MS = 8000;
 
 type WireMessage =
   | { type: 'hello'; player: PlayerState }
-  | { type: 'update'; id: string; x: number; y: number; updatedAt: number }
+  | {
+      type: 'update';
+      id: string;
+      x: number;
+      y: number;
+      updatedAt: number;
+      equipped?: EquippedLoadout;
+    }
   | { type: 'leave'; id: string };
 
 export class MockPresence implements PresenceClient {
@@ -21,8 +34,8 @@ export class MockPresence implements PresenceClient {
   private peers = new Map<string, PlayerState>();
   private tickId: ReturnType<typeof setInterval> | null = null;
 
-  constructor() {
-    this.selfId = `local-${crypto.randomUUID().slice(0, 8)}`;
+  constructor(fixedId?: string) {
+    this.selfId = fixedId ?? `local-${crypto.randomUUID().slice(0, 8)}`;
     this.selfState = {
       id: this.selfId,
       name: this.displayName,
@@ -31,10 +44,14 @@ export class MockPresence implements PresenceClient {
       color: pickPlayerColor(this.selfId),
       updatedAt: Date.now(),
       isSelf: true,
+      equipped: emptyLoadout(),
     };
   }
 
-  async connect(displayName: string, spawn: { x: number; y: number }): Promise<void> {
+  async connect(
+    displayName: string,
+    spawn: { x: number; y: number },
+  ): Promise<void> {
     this.displayName = displayName.trim() || 'wanderer';
     this.selfState = {
       ...this.selfState,
@@ -47,7 +64,10 @@ export class MockPresence implements PresenceClient {
     if (typeof BroadcastChannel !== 'undefined') {
       this.channel = new BroadcastChannel(CHANNEL);
       this.channel.onmessage = (ev) => this.onMessage(ev.data as WireMessage);
-      this.broadcast({ type: 'hello', player: { ...this.selfState, isSelf: false } });
+      this.broadcast({
+        type: 'hello',
+        player: { ...this.selfState, isSelf: false },
+      });
     }
 
     this.tickId = setInterval(() => this.pruneAndEmit(), TICK_MS);
@@ -62,6 +82,24 @@ export class MockPresence implements PresenceClient {
       x,
       y,
       updatedAt: this.selfState.updatedAt,
+      equipped: this.selfState.equipped,
+    });
+    this.emit();
+  }
+
+  publishLoadout(equipped: EquippedLoadout): void {
+    this.selfState = {
+      ...this.selfState,
+      equipped: { ...equipped },
+      updatedAt: Date.now(),
+    };
+    this.broadcast({
+      type: 'update',
+      id: this.selfId,
+      x: this.selfState.x,
+      y: this.selfState.y,
+      updatedAt: this.selfState.updatedAt,
+      equipped: this.selfState.equipped,
     });
     this.emit();
   }
@@ -95,8 +133,15 @@ export class MockPresence implements PresenceClient {
       case 'hello': {
         const p = msg.player;
         if (p.id === this.selfId) return;
-        this.peers.set(p.id, { ...p, isSelf: false });
-        this.broadcast({ type: 'hello', player: { ...this.selfState, isSelf: false } });
+        this.peers.set(p.id, {
+          ...p,
+          equipped: normalizeEquipped(p.equipped),
+          isSelf: false,
+        });
+        this.broadcast({
+          type: 'hello',
+          player: { ...this.selfState, isSelf: false },
+        });
         break;
       }
       case 'update': {
@@ -108,6 +153,9 @@ export class MockPresence implements PresenceClient {
             x: msg.x,
             y: msg.y,
             updatedAt: msg.updatedAt,
+            equipped: msg.equipped
+              ? normalizeEquipped(msg.equipped)
+              : existing.equipped,
           });
         }
         break;
@@ -128,7 +176,10 @@ export class MockPresence implements PresenceClient {
   }
 
   private snapshot(): PlayerState[] {
-    return [this.selfState, ...[...this.peers.values()].map((p) => ({ ...p, isSelf: false }))];
+    return [
+      this.selfState,
+      ...[...this.peers.values()].map((p) => ({ ...p, isSelf: false })),
+    ];
   }
 
   private emit(): void {

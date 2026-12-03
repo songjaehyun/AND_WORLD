@@ -57,6 +57,7 @@ export function wireChatDock(send: SendHandler): void {
     const tag = (ev.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
     if (document.querySelector('#join-screen:not(.is-hidden)')) return;
+    if (document.querySelector('.side-panel.is-open')) return;
     ev.preventDefault();
     input.focus();
   });

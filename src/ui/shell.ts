@@ -16,7 +16,7 @@ export function setJoinHint(): void {
       'Firebase env detected — shared room + proximity chat when online auth succeeds.';
   } else {
     hint.textContent =
-      'Local hangout: movement + proximity chat via BroadcastChannel across tabs. Add .env for shared online multiplayer.';
+      'Local hangout: accounts + proximity chat via BroadcastChannel across tabs. Add .env for shared online multiplayer.';
   }
 }
 

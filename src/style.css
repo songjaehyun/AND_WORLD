@@ -1,11 +1,12 @@
 :root {
   color-scheme: dark;
-  --ink: #e8e4dc;
-  --muted: #9a958c;
-  --panel: rgba(22, 32, 28, 0.92);
-  --accent: #c4a574;
-  --accent-dim: #7a9e8e;
-  --floor-edge: #0f1815;
+  --ink: #efe6d8;
+  --muted: #a89f90;
+  --panel: rgba(28, 26, 22, 0.9);
+  --accent: #d2a76a;
+  --accent-dim: #7f9e86;
+  --floor-edge: #14110e;
+  --sky-wash: #c9b8a0;
   font-family: 'IBM Plex Sans', system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.45;
@@ -19,7 +20,9 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: radial-gradient(ellipse 120% 80% at 50% 0%, #243530 0%, #121a17 55%, #0a0e0c 100%);
+  background:
+    radial-gradient(ellipse 90% 70% at 70% 10%, rgba(255, 210, 161, 0.18), transparent 55%),
+    radial-gradient(ellipse 100% 80% at 40% 100%, #2a3328 0%, #14110e 70%);
   color: var(--ink);
   overflow: hidden;
 }
@@ -31,12 +34,66 @@ body {
 }
 
 .game-container {
+  position: relative;
   width: 100%;
   height: 100%;
 }
 
 .game-container canvas {
   display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.world-overlays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.world-label {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 0.15rem 0.35rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  transition: opacity 0.12s ease;
+}
+
+.world-label.is-you {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.world-bubble {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  max-width: 11rem;
+  padding: 0.45rem 0.65rem;
+  background: rgba(239, 230, 216, 0.95);
+  color: #1a1510;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  line-height: 1.25;
+  text-align: center;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
+  transition: opacity 0.12s ease;
+}
+
+.world-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: translateX(-50%) rotate(45deg);
 }
 
 .hud {
@@ -54,12 +111,16 @@ body {
   text-transform: uppercase;
   color: var(--muted);
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(10, 14, 12, 0.75), transparent);
+  background: linear-gradient(180deg, rgba(20, 17, 14, 0.72), transparent);
 }
 
 .hud__brand {
   color: var(--ink);
-  font-weight: 600;
+  font-family: 'Fraunces', 'IBM Plex Sans', serif;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: none;
+  font-size: 1rem;
 }
 
 .hud__status[data-mode='online'] {
@@ -76,9 +137,11 @@ body {
   z-index: 20;
   display: grid;
   place-items: center;
-  background: rgba(8, 12, 10, 0.55);
-  backdrop-filter: blur(4px);
-  transition: opacity 0.5s ease, visibility 0.5s ease;
+  background:
+    linear-gradient(160deg, rgba(20, 17, 14, 0.35), rgba(20, 17, 14, 0.72)),
+    radial-gradient(ellipse 80% 60% at 50% 20%, rgba(210, 167, 106, 0.16), transparent 60%);
+  backdrop-filter: blur(6px);
+  transition: opacity 0.55s ease, visibility 0.55s ease;
 }
 
 .join-screen.is-hidden {
@@ -88,25 +151,47 @@ body {
 }
 
 .join-panel {
-  width: min(340px, 92vw);
-  padding: 1.75rem 1.5rem 1.5rem;
+  width: min(360px, 92vw);
+  padding: 1.9rem 1.55rem 1.55rem;
   background: var(--panel);
-  border: 1px solid rgba(196, 165, 116, 0.15);
-  border-radius: 2px;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(210, 167, 106, 0.18);
+  border-radius: 4px;
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.4);
+  animation: join-rise 0.7s ease both;
+}
+
+@keyframes join-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.join-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-dim);
 }
 
 .join-panel h1 {
-  margin: 0 0 0.35rem;
-  font-size: 1.35rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  margin: 0 0 0.45rem;
+  font-family: 'Fraunces', 'IBM Plex Sans', serif;
+  font-size: clamp(2rem, 6vw, 2.55rem);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
 }
 
 .join-tagline {
-  margin: 0 0 1.25rem;
+  margin: 0 0 1.35rem;
   color: var(--muted);
-  font-size: 0.92rem;
+  font-size: 0.95rem;
   text-transform: none;
   letter-spacing: normal;
 }
@@ -124,9 +209,9 @@ body {
 
 .name-field input {
   padding: 0.55rem 0.65rem;
-  border: 1px solid rgba(122, 158, 142, 0.35);
-  border-radius: 2px;
-  background: #0f1613;
+  border: 1px solid rgba(127, 158, 134, 0.35);
+  border-radius: 3px;
+  background: #171410;
   color: var(--ink);
   font: inherit;
   font-size: 1rem;
@@ -141,9 +226,9 @@ body {
 
 #join-btn {
   width: 100%;
-  padding: 0.65rem 1rem;
+  padding: 0.7rem 1rem;
   border: none;
-  border-radius: 2px;
+  border-radius: 3px;
   background: var(--accent);
   color: #1a1510;
   font: inherit;
@@ -152,16 +237,18 @@ body {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: filter 0.15s ease;
+  transition: filter 0.15s ease, transform 0.15s ease;
 }
 
 #join-btn:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.05);
+  transform: translateY(-1px);
 }
 
 #join-btn:disabled {
   opacity: 0.5;
   cursor: wait;
+  transform: none;
 }
 
 .join-hint {
@@ -180,8 +267,8 @@ body {
   padding: 0.55rem 0.65rem;
   min-width: 7.5rem;
   background: var(--panel);
-  border: 1px solid rgba(122, 158, 142, 0.2);
-  border-radius: 2px;
+  border: 1px solid rgba(127, 158, 134, 0.22);
+  border-radius: 3px;
   font-size: 0.72rem;
   color: var(--muted);
   opacity: 0;
@@ -232,9 +319,9 @@ body {
   z-index: 14;
   width: min(360px, calc(100vw - 2rem));
   padding: 0.65rem 0.75rem 0.7rem;
-  background: linear-gradient(180deg, rgba(18, 26, 23, 0.2), var(--panel));
-  border: 1px solid rgba(122, 158, 142, 0.22);
-  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(28, 26, 22, 0.25), var(--panel));
+  border: 1px solid rgba(127, 158, 134, 0.22);
+  border-radius: 3px;
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 0.35s ease, transform 0.35s ease;
@@ -293,9 +380,9 @@ body {
 .chat-form input {
   min-width: 0;
   padding: 0.5rem 0.6rem;
-  border: 1px solid rgba(122, 158, 142, 0.35);
-  border-radius: 2px;
-  background: #0f1613;
+  border: 1px solid rgba(127, 158, 134, 0.35);
+  border-radius: 3px;
+  background: #171410;
   color: var(--ink);
   font: inherit;
   font-size: 0.95rem;
@@ -309,9 +396,9 @@ body {
 .chat-form button {
   padding: 0.5rem 0.85rem;
   border: none;
-  border-radius: 2px;
+  border-radius: 3px;
   background: var(--accent-dim);
-  color: #0f1613;
+  color: #14110e;
   font: inherit;
   font-size: 0.78rem;
   font-weight: 600;
@@ -329,4 +416,14 @@ body {
   font-size: 0.7rem;
   color: var(--muted);
   letter-spacing: 0.02em;
+}
+
+@media (max-width: 640px) {
+  .join-panel {
+    padding: 1.5rem 1.2rem 1.25rem;
+  }
+
+  .chat-dock {
+    width: calc(100vw - 1.5rem);
+  }
 }

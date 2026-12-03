@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 // GitHub project Pages URL: https://songjaehyun.github.io/AND_WORLD/
-// Keep base `/` in `vite` (dev); use repo path only for production builds.
-export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/AND_WORLD/' : '/',
+// Dev (`vite`) stays at `/`. Production build + `vite preview` use the repo path base.
+export default defineConfig(({ command, isPreview }) => ({
+  base: command === 'build' || isPreview ? '/AND_WORLD/' : '/',
 }));

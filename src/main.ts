@@ -1,6 +1,6 @@
 import './style.css';
-import { bootGame, getGame } from './game/bootGame';
-import { SPAWN } from './game/constants';
+import { SPAWN } from './world/constants';
+import { bootWorld, getWorld } from './world/bootWorld';
 import { createChatClient } from './net/createChat';
 import { createPresenceClient } from './net/createPresence';
 import type { ChatClient } from './net/chatTypes';
@@ -40,11 +40,11 @@ async function onJoin(): Promise<void> {
     showHud(presence.mode);
     hideJoinScreen();
     showChatDock();
-    bootGame(presence, chat, name);
+    bootWorld(presence, chat, name);
     presence.subscribe((players) => setPlayerCount(players));
 
     wireChatDock((text) => {
-      getGame()?.events.emit('and-world:send-chat', text);
+      getWorld()?.sendChat(text);
     });
   } catch (err) {
     console.error(err);

@@ -18,9 +18,13 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from './constants';
+import type { EquippedLoadout } from '../economy/types';
+import { emptyLoadout } from '../economy/types';
 import {
   animateCharacterWalk,
+  applyLoadout,
   createCharacter,
+  loadoutKey,
   setCharacterWorldPos,
   type CharacterRig,
 } from './createCharacter';
@@ -31,12 +35,14 @@ import {
   wireMovementKeys,
 } from './input';
 import { WorldOverlays } from './overlays';
+import { isEconomyPanelOpen } from '../ui/economyPanels';
 
 type RemoteRig = {
   character: CharacterRig;
   target: { x: number; z: number };
   name: string;
   color: number;
+  loadoutKey: string;
 };
 
 export class WorldApp {
@@ -146,6 +152,9 @@ export class WorldApp {
       this.players = players;
       const me = players.find((p) => p.isSelf) ?? players[0];
       if (me && !this.local) this.spawnLocal(me);
+      else if (me && this.local) {
+        applyLoadout(this.local, me.equipped ?? emptyLoadout());
+      }
       this.syncRemotes(players);
       this.refreshNearbyChat();
     });
@@ -169,8 +178,15 @@ export class WorldApp {
     );
   }
 
+  /** Apply local wardrobe equip and publish to presence. */
+  setLocalLoadout(equipped: EquippedLoadout): void {
+    if (this.local) applyLoadout(this.local, equipped);
+    this.presence.publishLoadout(equipped);
+  }
+
   private spawnLocal(me: PlayerState): void {
-    this.local = createCharacter(me.color, me.name);
+    const equipped = me.equipped ?? emptyLoadout();
+    this.local = createCharacter(me.color, me.name, equipped);
     this.localPos = { x: me.x, z: me.y };
     setCharacterWorldPos(this.local, me.x, me.y);
     this.scene.add(this.local.root);
@@ -185,9 +201,11 @@ export class WorldApp {
 
     for (const p of others) {
       seen.add(p.id);
+      const equipped = p.equipped ?? emptyLoadout();
+      const key = loadoutKey(equipped);
       let rig = this.remotes.get(p.id);
       if (!rig) {
-        const character = createCharacter(p.color, p.name);
+        const character = createCharacter(p.color, p.name, equipped);
         setCharacterWorldPos(character, p.x, p.y);
         this.scene.add(character.root);
         rig = {
@@ -195,8 +213,12 @@ export class WorldApp {
           target: { x: p.x, z: p.y },
           name: p.name,
           color: p.color,
+          loadoutKey: key,
         };
         this.remotes.set(p.id, rig);
+      } else if (rig.loadoutKey !== key) {
+        applyLoadout(rig.character, equipped);
+        rig.loadoutKey = key;
       }
       rig.target.x = p.x;
       rig.target.z = p.y;
@@ -281,7 +303,8 @@ export class WorldApp {
 
     if (!this.local) return;
 
-    const typing = this.chatFocused || isChatInputFocused();
+    const typing =
+      this.chatFocused || isChatInputFocused() || isEconomyPanelOpen();
     const axes = readMoveAxes(typing);
     let vx = axes.x;
     let vz = axes.y;

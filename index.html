@@ -18,7 +18,18 @@
         <span class="hud__brand">AND_WORLD</span>
         <span id="hud-status" class="hud__status">—</span>
         <span id="hud-players" class="hud__players">0 here</span>
+        <span id="hud-user" class="hud__user"></span>
       </header>
+
+      <div id="economy-hud" class="economy-hud" hidden>
+        <span class="economy-hud__coins" title="Coin balance">
+          <span class="economy-hud__label">Coins</span>
+          <strong id="coin-balance">0</strong>
+        </span>
+        <button id="shop-btn" type="button">Shop</button>
+        <button id="wardrobe-btn" type="button">Wardrobe</button>
+      </div>
+
       <main id="game-container" class="game-container" aria-label="3D hangout world"></main>
       <ul
         id="minimap"
@@ -27,6 +38,30 @@
         aria-roledescription="People nearby"
         aria-label="People in the hangout"
       ></ul>
+
+      <aside id="shop-panel" class="side-panel" aria-label="Shop">
+        <div class="side-panel__head">
+          <h2>Shop</h2>
+          <button id="shop-close" type="button" class="side-panel__close" aria-label="Close shop">Close</button>
+        </div>
+        <p class="side-panel__lead">Buy procedural cosmetics with coins. Hangout stays behind this panel.</p>
+        <div id="shop-list" class="catalog-list"></div>
+        <div class="side-panel__foot">
+          <button id="earn-stub-btn" type="button" class="linkish">Earn coins (ads later)</button>
+          <p class="panel-status" aria-live="polite"></p>
+        </div>
+      </aside>
+
+      <aside id="wardrobe-panel" class="side-panel" aria-label="Wardrobe">
+        <div class="side-panel__head">
+          <h2>Wardrobe</h2>
+          <button id="wardrobe-close" type="button" class="side-panel__close" aria-label="Close wardrobe">Close</button>
+        </div>
+        <p class="side-panel__lead">Equip one hat, clothes, and shoes. Others see your look.</p>
+        <div id="wardrobe-list" class="catalog-list"></div>
+        <p class="panel-status" aria-live="polite"></p>
+      </aside>
+
       <aside id="chat-dock" class="chat-dock" hidden>
         <div id="chat-log" class="chat-log" aria-live="polite"></div>
         <form id="chat-form" class="chat-form" autocomplete="off">
@@ -43,22 +78,67 @@
         </form>
         <p id="chat-hint" class="chat-hint"></p>
       </aside>
+
       <div id="join-screen" class="join-screen">
-        <div class="join-panel">
+        <div class="join-panel join-panel--auth">
           <p class="join-kicker">3D hangout</p>
           <h1>AND_WORLD</h1>
           <p class="join-tagline">Walk the clearing. Gather close. Talk nearby.</p>
-          <label class="name-field">
-            <span>Name</span>
-            <input
-              id="display-name"
-              type="text"
-              maxlength="24"
-              placeholder="wanderer"
-              autocomplete="nickname"
-            />
-          </label>
-          <button id="join-btn" type="button">Step inside</button>
+
+          <div class="auth-tabs" role="tablist" aria-label="Account">
+            <button type="button" class="auth-tab is-active" data-auth-tab="login">Log in</button>
+            <button type="button" class="auth-tab" data-auth-tab="signup">Sign up</button>
+            <button type="button" class="auth-tab auth-tab--admin" data-auth-tab="admin">Admin</button>
+          </div>
+
+          <p id="auth-error" class="auth-error" hidden></p>
+
+          <form id="player-login-form" data-auth-panel="login" class="auth-form" autocomplete="on">
+            <label class="name-field">
+              <span>Username</span>
+              <input id="login-username" name="username" type="text" maxlength="20" autocomplete="username" required />
+            </label>
+            <label class="name-field">
+              <span>Password</span>
+              <input id="login-password" name="password" type="password" maxlength="72" autocomplete="current-password" required />
+            </label>
+            <button class="auth-submit" type="submit">Enter hangout</button>
+            <button id="recovery-stub-btn" type="button" class="linkish">Find id / password via email (soon)</button>
+          </form>
+
+          <form id="player-signup-form" data-auth-panel="signup" class="auth-form" hidden autocomplete="on">
+            <label class="name-field">
+              <span>Username (login id)</span>
+              <input id="signup-username" name="username" type="text" maxlength="20" autocomplete="username" required />
+            </label>
+            <label class="name-field">
+              <span>Password</span>
+              <input id="signup-password" name="password" type="password" maxlength="72" autocomplete="new-password" required />
+            </label>
+            <label class="name-field">
+              <span>Nickname (shown in world)</span>
+              <input id="signup-nickname" name="nickname" type="text" maxlength="24" autocomplete="nickname" required />
+            </label>
+            <label class="name-field">
+              <span>Email (for later recovery)</span>
+              <input id="signup-email" name="email" type="email" maxlength="120" autocomplete="email" required />
+            </label>
+            <button class="auth-submit" type="submit">Create account &amp; enter</button>
+          </form>
+
+          <form id="admin-login-form" data-auth-panel="admin" class="auth-form auth-form--admin" hidden autocomplete="off">
+            <p class="admin-note">Separate admin gate — unlimited coins. Not the player account form.</p>
+            <label class="name-field">
+              <span>Admin username</span>
+              <input id="admin-username" name="admin-user" type="text" maxlength="64" autocomplete="off" required />
+            </label>
+            <label class="name-field">
+              <span>Admin password</span>
+              <input id="admin-password" name="admin-pass" type="password" maxlength="128" autocomplete="off" required />
+            </label>
+            <button class="auth-submit" type="submit">Admin enter</button>
+          </form>
+
           <p id="join-hint" class="join-hint"></p>
         </div>
       </div>

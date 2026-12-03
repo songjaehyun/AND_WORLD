@@ -1,15 +1,30 @@
 import { signInAnonymously } from 'firebase/auth';
-import { onDisconnect, onValue, ref, remove, serverTimestamp, set, update } from 'firebase/database';
+import {
+  onDisconnect,
+  onValue,
+  ref,
+  remove,
+  serverTimestamp,
+  set,
+  update,
+} from 'firebase/database';
 import { roomId } from '../config/env';
 import { getFirebaseOrNull } from '../config/firebase';
+import { emptyLoadout, type EquippedLoadout } from '../economy/types';
 import { pickPlayerColor } from './playerColors';
-import type { ConnectionMode, PlayerState, PresenceClient } from './types';
+import {
+  normalizeEquipped,
+  type ConnectionMode,
+  type PlayerState,
+  type PresenceClient,
+} from './types';
 
 interface DbPlayer {
   name: string;
   x: number;
   y: number;
   color: number;
+  equipped?: EquippedLoadout;
   updatedAt?: object | number;
 }
 
@@ -23,7 +38,6 @@ export class FirebasePresence implements PresenceClient {
   private unsubscribeDb: (() => void) | null = null;
   private lastPublish = 0;
   private publishThrottleMs = 80;
-
   constructor(uid: string) {
     this.selfId = uid;
     this.selfState = {
@@ -34,19 +48,30 @@ export class FirebasePresence implements PresenceClient {
       color: pickPlayerColor(uid),
       updatedAt: Date.now(),
       isSelf: true,
+      equipped: emptyLoadout(),
     };
   }
 
+  /**
+   * Prefer the already-signed-in player/admin user when present so economy
+   * and presence share one uid. Fall back to anonymous only for legacy paths.
+   */
   static async create(): Promise<FirebasePresence> {
     const fb = getFirebaseOrNull();
     if (!fb) {
       throw new Error('Firebase is not configured');
     }
+    if (fb.auth.currentUser) {
+      return new FirebasePresence(fb.auth.currentUser.uid);
+    }
     const cred = await signInAnonymously(fb.auth);
     return new FirebasePresence(cred.user.uid);
   }
 
-  async connect(displayName: string, spawn: { x: number; y: number }): Promise<void> {
+  async connect(
+    displayName: string,
+    spawn: { x: number; y: number },
+  ): Promise<void> {
     const fb = getFirebaseOrNull();
     if (!fb) throw new Error('Firebase is not configured');
 
@@ -65,6 +90,7 @@ export class FirebasePresence implements PresenceClient {
       x: spawn.x,
       y: spawn.y,
       color: this.selfState.color,
+      equipped: this.selfState.equipped,
     };
 
     await set(playerRef, { ...payload, updatedAt: serverTimestamp() });
@@ -83,6 +109,7 @@ export class FirebasePresence implements PresenceClient {
             x: row.x,
             y: row.y,
             color: row.color,
+            equipped: normalizeEquipped(row.equipped),
             updatedAt:
               typeof row.updatedAt === 'number' ? row.updatedAt : Date.now(),
             isSelf: id === this.selfId,
@@ -110,6 +137,22 @@ export class FirebasePresence implements PresenceClient {
 
     const playerRef = ref(fb.db, `rooms/${roomId()}/players/${this.selfId}`);
     void update(playerRef, { x, y, updatedAt: serverTimestamp() });
+  }
+
+  publishLoadout(equipped: EquippedLoadout): void {
+    this.selfState = {
+      ...this.selfState,
+      equipped: { ...equipped },
+      updatedAt: Date.now(),
+    };
+    const fb = getFirebaseOrNull();
+    if (!fb) return;
+    const playerRef = ref(fb.db, `rooms/${roomId()}/players/${this.selfId}`);
+    void update(playerRef, {
+      equipped: { ...equipped },
+      updatedAt: serverTimestamp(),
+    });
+    this.emit();
   }
 
   subscribe(onChange: (players: PlayerState[]) => void): () => void {

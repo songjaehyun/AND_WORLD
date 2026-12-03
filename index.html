@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <title>AND_WORLD</title>
+  </head>
+  <body>
+    <div id="shell">
+      <header id="hud" class="hud" hidden>
+        <span class="hud__brand">AND_WORLD</span>
+        <span id="hud-status" class="hud__status">—</span>
+        <span id="hud-players" class="hud__players">0 here</span>
+      </header>
+      <main id="game-container" class="game-container" aria-label="Play world"></main>
+      <div id="join-screen" class="join-screen">
+        <ul
+          id="minimap"
+          class="minimap"
+          role="img"
+          aria-roledescription="Minimap of connected players"
+          aria-label="Minimap of connected players"
+        ></ul>
+        <div class="join-panel">
+          <h1>AND_WORLD</h1>
+          <p class="join-tagline">A small place to wander together.</p>
+          <label class="name-field">
+            <span>Name</span>
+            <input
+              id="display-name"
+              type="text"
+              maxlength="24"
+              placeholder="wanderer"
+              autocomplete="nickname"
+            />
+          </label>
+          <button id="join-btn" type="button">Step inside</button>
+          <p id="join-hint" class="join-hint"></p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

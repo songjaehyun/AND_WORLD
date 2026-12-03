@@ -1,6 +1,13 @@
 import Phaser from 'phaser';
-import { PLAYER_RADIUS, PLAYER_SPEED, SPAWN, WORLD_HEIGHT, WORLD_WIDTH } from '../constants';
+import {
+  CHAT_PROXIMITY_RADIUS,
+  type ChatClient,
+  type ChatMessage,
+} from '../../net/chatTypes';
+import { filterNearbyChat } from '../../net/proximity';
 import type { PlayerState, PresenceClient } from '../../net/types';
+import { isChatInputFocused, onChatFocusChange, renderChatLog } from '../../ui/chatDock';
+import { PLAYER_RADIUS, PLAYER_SPEED, SPAWN, WORLD_HEIGHT, WORLD_WIDTH } from '../constants';
 
 type RemoteRig = {
   sprite: Phaser.GameObjects.Arc;
@@ -8,8 +15,19 @@ type RemoteRig = {
   target: { x: number; y: number };
 };
 
+type BubbleRig = {
+  container: Phaser.GameObjects.Container;
+  bg: Phaser.GameObjects.Graphics;
+  text: Phaser.GameObjects.Text;
+  expiresAt: number;
+  senderId: string;
+};
+
 export class WorldScene extends Phaser.Scene {
   private presence!: PresenceClient;
+  private chat!: ChatClient;
+  private displayName = 'wanderer';
+
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: {
     W: Phaser.Input.Keyboard.Key;
@@ -21,15 +39,26 @@ export class WorldScene extends Phaser.Scene {
   private localBody!: Phaser.GameObjects.Arc;
   private localLabel!: Phaser.GameObjects.Text;
   private remotes = new Map<string, RemoteRig>();
+  private players: PlayerState[] = [];
+  private rawMessages: ChatMessage[] = [];
+  private bubbles = new Map<string, BubbleRig>();
+  private proximityRing!: Phaser.GameObjects.Graphics;
   private lastSent = { x: SPAWN.x, y: SPAWN.y };
   private publishAccumulator = 0;
+  private chatFocused = false;
 
   constructor() {
     super('World');
   }
 
-  init(data: { presence: PresenceClient }): void {
+  init(data: {
+    presence: PresenceClient;
+    chat: ChatClient;
+    displayName: string;
+  }): void {
     this.presence = data.presence;
+    this.chat = data.chat;
+    this.displayName = data.displayName;
   }
 
   create(): void {
@@ -44,16 +73,56 @@ export class WorldScene extends Phaser.Scene {
       S: Phaser.Input.Keyboard.KeyCodes.S,
       D: Phaser.Input.Keyboard.KeyCodes.D,
     }) as WorldScene['wasd'];
+    // Do not steal keys from the HTML chat field (A/Space/etc.).
+    this.input.keyboard!.disableGlobalCapture();
 
-    const unsub = this.presence.subscribe((players) => {
+    this.proximityRing = this.add.graphics().setDepth(2).setAlpha(0);
+
+    const unsubPlayers = this.presence.subscribe((players) => {
+      this.players = players;
       const me = players.find((p) => p.isSelf) ?? players[0];
       if (me && !this.localBody) {
         this.spawnLocal(me);
       }
       this.syncPlayers(players);
+      this.refreshNearbyChat();
     });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => unsub());
+
+    const unsubChat = this.chat.subscribe((messages) => {
+      this.rawMessages = messages;
+      this.refreshNearbyChat();
+    });
+
+    const unsubFocus = onChatFocusChange((focused) => {
+      this.chatFocused = focused;
+      this.tweens.add({
+        targets: this.proximityRing,
+        alpha: focused ? 0.55 : 0,
+        duration: 220,
+        ease: 'Sine.easeOut',
+      });
+    });
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unsubPlayers();
+      unsubChat();
+      unsubFocus();
+    });
+
+    this.game.events.on('and-world:send-chat', this.handleSendChat, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off('and-world:send-chat', this.handleSendChat, this);
+    });
   }
+
+  private handleSendChat = (text: string): void => {
+    if (!this.localBody) return;
+    void this.chat.send(
+      text,
+      { x: this.localBody.x, y: this.localBody.y },
+      this.displayName,
+    );
+  };
 
   private drawWorld(): void {
     const g = this.add.graphics();
@@ -105,6 +174,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.cameras.main.startFollow(this.localBody, true, 0.12, 0.12);
     this.lastSent = { x: me.x, y: me.y };
+    this.displayName = me.name;
   }
 
   private syncPlayers(players: PlayerState[]): void {
@@ -143,15 +213,123 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private refreshNearbyChat(): void {
+    const listener = this.localBody
+      ? { x: this.localBody.x, y: this.localBody.y }
+      : null;
+    const nearby = filterNearbyChat(
+      this.rawMessages,
+      this.presence.selfId,
+      listener,
+      this.players,
+    );
+    renderChatLog(nearby, this.presence.selfId);
+    this.syncBubbles(nearby);
+  }
+
+  private syncBubbles(nearby: ChatMessage[]): void {
+    const latestBySender = new Map<string, ChatMessage>();
+    for (const msg of nearby) {
+      const existing = latestBySender.get(msg.senderId);
+      if (!existing || msg.createdAt >= existing.createdAt) {
+        latestBySender.set(msg.senderId, msg);
+      }
+    }
+
+    const keep = new Set<string>();
+    for (const msg of latestBySender.values()) {
+      keep.add(msg.id);
+      let bubble = this.bubbles.get(msg.id);
+      if (!bubble) {
+        bubble = this.createBubble(msg);
+        this.bubbles.set(msg.id, bubble);
+      } else if (bubble.text.text !== msg.text) {
+        bubble.text.setText(this.wrapBubbleText(msg.text));
+        this.layoutBubble(bubble);
+      }
+      bubble.expiresAt = msg.expiresAt;
+      bubble.senderId = msg.senderId;
+    }
+
+    for (const [id, bubble] of this.bubbles) {
+      if (!keep.has(id)) {
+        bubble.container.destroy(true);
+        this.bubbles.delete(id);
+      }
+    }
+  }
+
+  private createBubble(msg: ChatMessage): BubbleRig {
+    const text = this.add
+      .text(0, 0, this.wrapBubbleText(msg.text), {
+        fontFamily: 'IBM Plex Sans, sans-serif',
+        fontSize: '13px',
+        color: '#1a1510',
+        align: 'center',
+        wordWrap: { width: 160 },
+      })
+      .setOrigin(0.5);
+
+    const bg = this.add.graphics();
+    const container = this.add.container(0, 0, [bg, text]).setDepth(20);
+    const bubble: BubbleRig = {
+      container,
+      bg,
+      text,
+      expiresAt: msg.expiresAt,
+      senderId: msg.senderId,
+    };
+    this.layoutBubble(bubble);
+    container.setAlpha(0);
+    this.tweens.add({
+      targets: container,
+      alpha: 1,
+      y: '-=6',
+      duration: 180,
+      ease: 'Sine.easeOut',
+    });
+    return bubble;
+  }
+
+  private wrapBubbleText(text: string): string {
+    return text.length > 42 ? `${text.slice(0, 41)}…` : text;
+  }
+
+  private layoutBubble(bubble: BubbleRig): void {
+    const padX = 10;
+    const padY = 7;
+    const w = Math.max(36, bubble.text.width + padX * 2);
+    const h = Math.max(24, bubble.text.height + padY * 2);
+    bubble.bg.clear();
+    bubble.bg.fillStyle(0xe8e4dc, 0.94);
+    bubble.bg.fillRoundedRect(-w / 2, -h / 2, w, h, 6);
+    bubble.bg.fillTriangle(-6, h / 2 - 1, 6, h / 2 - 1, 0, h / 2 + 7);
+    bubble.text.setPosition(0, -1);
+  }
+
+  private anchorForSender(senderId: string): { x: number; y: number } | null {
+    if (senderId === this.presence.selfId && this.localBody) {
+      return { x: this.localBody.x, y: this.localBody.y };
+    }
+    const remote = this.remotes.get(senderId);
+    if (remote) return { x: remote.sprite.x, y: remote.sprite.y };
+    const player = this.players.find((p) => p.id === senderId);
+    if (player) return { x: player.x, y: player.y };
+    return null;
+  }
+
   update(_time: number, delta: number): void {
     if (!this.localBody) return;
 
+    const typing = this.chatFocused || isChatInputFocused();
     let vx = 0;
     let vy = 0;
-    if (this.cursors.left?.isDown || this.wasd.A.isDown) vx -= 1;
-    if (this.cursors.right?.isDown || this.wasd.D.isDown) vx += 1;
-    if (this.cursors.up?.isDown || this.wasd.W.isDown) vy -= 1;
-    if (this.cursors.down?.isDown || this.wasd.S.isDown) vy += 1;
+    if (!typing) {
+      if (this.cursors.left?.isDown || this.wasd.A.isDown) vx -= 1;
+      if (this.cursors.right?.isDown || this.wasd.D.isDown) vx += 1;
+      if (this.cursors.up?.isDown || this.wasd.W.isDown) vy -= 1;
+      if (this.cursors.down?.isDown || this.wasd.S.isDown) vy += 1;
+    }
 
     if (vx !== 0 || vy !== 0) {
       const len = Math.hypot(vx, vy) || 1;
@@ -168,9 +346,20 @@ export class WorldScene extends Phaser.Scene {
         PLAYER_RADIUS,
         WORLD_HEIGHT - PLAYER_RADIUS,
       );
+      this.refreshNearbyChat();
     }
 
     this.localLabel.setPosition(this.localBody.x, this.localBody.y - 26);
+
+    this.proximityRing.clear();
+    if (this.proximityRing.alpha > 0.01) {
+      this.proximityRing.lineStyle(1.5, 0x7a9e8e, 0.85);
+      this.proximityRing.strokeCircle(
+        this.localBody.x,
+        this.localBody.y,
+        CHAT_PROXIMITY_RADIUS,
+      );
+    }
 
     this.publishAccumulator += delta;
     const distFromLast = Phaser.Math.Distance.Between(
@@ -190,6 +379,27 @@ export class WorldScene extends Phaser.Scene {
       rig.sprite.x = Phaser.Math.Linear(rig.sprite.x, rig.target.x, lerp);
       rig.sprite.y = Phaser.Math.Linear(rig.sprite.y, rig.target.y, lerp);
       rig.label.setPosition(rig.sprite.x, rig.sprite.y - 26);
+    }
+
+    const now = Date.now();
+    for (const [id, bubble] of this.bubbles) {
+      const anchor = this.anchorForSender(bubble.senderId);
+      if (anchor) {
+        bubble.container.setPosition(anchor.x, anchor.y - 52);
+      }
+      const life = bubble.expiresAt - now;
+      if (life < 900) {
+        bubble.container.setAlpha(Math.max(0, life / 900));
+      }
+      if (life <= 0) {
+        bubble.container.destroy(true);
+        this.bubbles.delete(id);
+      }
+    }
+
+    // Soft refresh so walk-away drops distant speech without waiting for a new packet.
+    if (Math.floor(_time / 250) !== Math.floor((_time - delta) / 250)) {
+      this.refreshNearbyChat();
     }
   }
 }

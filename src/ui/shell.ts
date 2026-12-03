@@ -13,10 +13,10 @@ export function setJoinHint(): void {
   if (!hint) return;
   if (isFirebaseConfigured()) {
     hint.textContent =
-      'Firebase env detected — you will join the shared room when online auth succeeds.';
+      'Firebase env detected — shared room + proximity chat when online auth succeeds.';
   } else {
     hint.textContent =
-      'Solo mode: move freely now. Copy .env.example → .env for shared multiplayer. Same-browser tabs sync via BroadcastChannel.';
+      'Local hangout: movement + proximity chat via BroadcastChannel across tabs. Add .env for shared online multiplayer.';
   }
 }
 

@@ -20,17 +20,33 @@
         <span id="hud-players" class="hud__players">0 here</span>
       </header>
       <main id="game-container" class="game-container" aria-label="Play world"></main>
+      <ul
+        id="minimap"
+        class="minimap"
+        role="img"
+        aria-roledescription="Minimap of connected players"
+        aria-label="Minimap of connected players"
+      ></ul>
+      <aside id="chat-dock" class="chat-dock" hidden>
+        <div id="chat-log" class="chat-log" aria-live="polite"></div>
+        <form id="chat-form" class="chat-form" autocomplete="off">
+          <label class="visually-hidden" for="chat-input">Say something nearby</label>
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="80"
+            placeholder="Say something nearby…"
+            enterkeyhint="send"
+            lang="ko"
+          />
+          <button type="submit">Say</button>
+        </form>
+        <p id="chat-hint" class="chat-hint"></p>
+      </aside>
       <div id="join-screen" class="join-screen">
-        <ul
-          id="minimap"
-          class="minimap"
-          role="img"
-          aria-roledescription="Minimap of connected players"
-          aria-label="Minimap of connected players"
-        ></ul>
         <div class="join-panel">
           <h1>AND_WORLD</h1>
-          <p class="join-tagline">A small place to wander together.</p>
+          <p class="join-tagline">Gather close and hang out.</p>
           <label class="name-field">
             <span>Name</span>
             <input

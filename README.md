@@ -1,6 +1,6 @@
 # AND_WORLD
 
-A browser hangout world: walk around together and chat with whoever is nearby. Social-first — gather close, talk, hang out.
+A browser **3D** hangout world: walk a shared clearing together and chat with whoever is nearby. Social-first — gather close, talk, hang out.
 
 ## Play here
 
@@ -44,7 +44,7 @@ Open the URL Vite prints (usually `http://localhost:5173`).
 2. Join with different names in each.
 3. Walk near each other and press **Enter**, type a short message, send.
 4. Speech bubbles appear above characters; the dock shows nearby lines.
-5. Walk far apart (~280px world units) — the other person’s lines drop from your dock and their bubble no longer counts as “nearby.” Your own bubble/log lines still show.
+5. Walk far apart (~280 world units on the ground plane) — the other person’s lines drop from your dock and their bubble no longer counts as “nearby.” Your own bubble/log lines still show.
 
 Without Firebase, presence + chat sync across same-browser tabs via `BroadcastChannel`.
 
@@ -63,7 +63,7 @@ Without Firebase, presence + chat sync across same-browser tabs via `BroadcastCh
 | Send | Enter while chat focused |
 | Leave chat / move again | Esc |
 
-Korean (and other) input is supported in the chat field.
+Korean (and other) input is supported in the chat field. Movement pauses while the chat input is focused.
 
 ## Firebase setup (shared multiplayer)
 
@@ -126,7 +126,7 @@ Firebase project can already exist — paste **Web app** config into a local `.e
 | `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `updatedAt` (removed on disconnect) |
 | `rooms/{roomId}/messages/{msgId}` | Ephemeral speech: `senderId`, `senderName`, `text`, `x`, `y`, `createdAt`, `expiresAt` |
 
-Messages are short-lived (~18s). Clients filter by a **~280px proximity radius** (own messages always visible) and periodically prune expired RTDB nodes.
+Presence `x`/`y` are ground-plane coordinates (Three.js `x` / `z`). Messages are short-lived (~18s). Clients filter by a **~280 unit proximity radius** (own messages always visible) and periodically prune expired RTDB nodes.
 
 ## Scripts
 
@@ -134,15 +134,17 @@ Messages are short-lived (~18s). Clients filter by a **~280px proximity radius**
 |---------|-------------|
 | `npm run dev` | Local dev server (`base` `/`) |
 | `npm run build` | Typecheck + production build (`base` `/AND_WORLD/` for Pages) |
-| `npm run preview` | Preview production build (open under `/AND_WORLD/`) |
+| `npm run preview` | Preview production build at `http://localhost:4173/AND_WORLD/` |
 
 Deploy: `.github/workflows/deploy-pages.yml` on every push to `main` (and `workflow_dispatch`).
 
 ## Stack
 
 - [Vite](https://vitejs.dev/) + TypeScript
-- [Phaser 3](https://phaser.io/) — movement, world, speech bubbles
+- [Three.js](https://threejs.org/) — 3D clearing, procedural characters, camera follow
 - [Firebase](https://firebase.google.com/) — anonymous auth + Realtime Database presence/chat
+
+Characters are original procedural meshes (no third-party IP).
 
 ## Project layout
 
@@ -150,7 +152,7 @@ Deploy: `.github/workflows/deploy-pages.yml` on every push to `main` (and `workf
 src/
   config/       env + Firebase init
   net/          presence + proximity chat (Firebase + mock)
-  game/         Phaser boot + World scene
+  world/        Three.js boot, environment, characters, overlays
   ui/           HUD / join / chat dock
 ```
 

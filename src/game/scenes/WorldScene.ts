@@ -73,6 +73,8 @@ export class WorldScene extends Phaser.Scene {
       S: Phaser.Input.Keyboard.KeyCodes.S,
       D: Phaser.Input.Keyboard.KeyCodes.D,
     }) as WorldScene['wasd'];
+    // Do not steal keys from the HTML chat field (A/Space/etc.).
+    this.input.keyboard!.disableGlobalCapture();
 
     this.proximityRing = this.add.graphics().setDepth(2).setAlpha(0);
 

@@ -29,7 +29,12 @@ async function onJoin(): Promise<void> {
 
   try {
     presence = await createPresenceClient();
-    await presence.connect(name, SPAWN);
+    // Light spawn jitter so two clients are not perfectly stacked.
+    const spawn = {
+      x: SPAWN.x + (Math.random() * 80 - 40),
+      y: SPAWN.y + (Math.random() * 80 - 40),
+    };
+    await presence.connect(name, spawn);
     chat = await createChatClient(presence.selfId, presence.mode === 'online');
 
     showHud(presence.mode);

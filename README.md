@@ -2,6 +2,33 @@
 
 A browser hangout world: walk around together and chat with whoever is nearby. Social-first — gather close, talk, hang out.
 
+## Play here
+
+**Public URL:** [https://songjaehyun.github.io/AND_WORLD/](https://songjaehyun.github.io/AND_WORLD/)
+
+After merge, GitHub Actions builds and deploys `main` to GitHub Pages. Until Firebase Actions secrets are set (below), the live site runs in **mock/solo** mode — same-browser tabs still sync via `BroadcastChannel`; true cross-device multiplayer needs secrets + Firebase authorized domain `songjaehyun.github.io`.
+
+### First-time Pages enable (if the URL 404s)
+
+Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**. One click after the deploy workflow lands on `main`.
+
+### Online multiplayer on Pages (Actions secrets)
+
+Do **not** commit `.env`. Add these repository secrets (**Settings → Secrets and variables → Actions**), then re-run **Deploy GitHub Pages**:
+
+| Secret | Same as local `.env` |
+|--------|----------------------|
+| `VITE_FIREBASE_API_KEY` | Web app config |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Web app config |
+| `VITE_FIREBASE_DATABASE_URL` | Realtime Database URL |
+| `VITE_FIREBASE_PROJECT_ID` | Web app config |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Web app config |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Web app config |
+| `VITE_FIREBASE_APP_ID` | Web app config |
+| `VITE_ROOM_ID` | Optional (default `lobby`) |
+
+Also in Firebase Console → Authentication → Settings → **Authorized domains**, add `songjaehyun.github.io`.
+
 ## Quick start (local / two tabs)
 
 ```bash
@@ -105,9 +132,11 @@ Messages are short-lived (~18s). Clients filter by a **~280px proximity radius**
 
 | Command | Description |
 |---------|-------------|
-| `npm run dev` | Local dev server |
-| `npm run build` | Typecheck + production build |
-| `npm run preview` | Preview production build |
+| `npm run dev` | Local dev server (`base` `/`) |
+| `npm run build` | Typecheck + production build (`base` `/AND_WORLD/` for Pages) |
+| `npm run preview` | Preview production build (open under `/AND_WORLD/`) |
+
+Deploy: `.github/workflows/deploy-pages.yml` on every push to `main` (and `workflow_dispatch`).
 
 ## Stack
 

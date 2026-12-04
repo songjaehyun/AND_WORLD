@@ -23,13 +23,13 @@ function ensureRoot(): HTMLElement {
       <header class="saju-panel__header">
         <h2 id="saju-panel-title" class="saju-panel__title">사주 이야기</h2>
         <p class="saju-panel__sub">생년월일을 알려주시면 만세력으로 네 기둥을 풀고, 재미 해석을 덧붙일게요.</p>
+      </header>
+      <form id="saju-form" class="saju-panel__form">
         <p class="saju-panel__privacy" role="note">
           생년월일·출생 시간·성별은 개인·민감 정보에 가깝습니다.
           <strong>해당 정보는 저장되지 않습니다.</strong>
           이 기기에서만 사주를 계산한 뒤 바로 버려요.
         </p>
-      </header>
-      <form id="saju-form" class="saju-panel__form">
         <label class="saju-panel__field">
           <span>달력 <em>*</em></span>
           <select id="saju-calendar" name="calendar">

@@ -1,53 +1,55 @@
-/** Client-side entertainment saju-style reading — not real astrology. */
+/**
+ * Saju reading: real four pillars via `manseryeok` (KASI-based),
+ * plus friendly interpretive copy seeded from those pillars.
+ */
+
+import { calculateFourPillars, type FiveElement } from 'manseryeok';
 
 export type SajuGender = 'unknown' | 'female' | 'male' | 'other';
 
+export type SajuCalendar = 'solar' | 'lunar';
+
 export type SajuBirthInput = {
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD (solar or lunar calendar per `calendar`) */
   birthDate: string;
-  /** HH:mm optional */
+  /** HH:mm optional — when omitted, midday is used for 시주 only */
   birthTime?: string;
   gender?: SajuGender;
+  /** Default solar (양력). */
+  calendar?: SajuCalendar;
+  /** Lunar leap month — only used when calendar is lunar. */
+  isLeapMonth?: boolean;
 };
 
 export type SajuReading = {
   title: string;
+  /** e.g. 연 을해 · 월 기묘 · 일 갑진 · 시 신미 */
   pillarsLine: string;
+  pillars: {
+    year: string;
+    month: string;
+    day: string;
+    hour: string;
+  };
   body: string[];
   tip: string;
   disclaimer: string;
 };
 
-const HEAVENLY = ['갑', '을', '병', '정', '무', '기', '경', '신', '임', '계'] as const;
-const EARTHLY = [
-  '자',
-  '축',
-  '인',
-  '묘',
-  '진',
-  '사',
-  '오',
-  '미',
-  '신',
-  '유',
-  '술',
-  '해',
-] as const;
-const ELEMENTS = ['목', '화', '토', '금', '수'] as const;
-const ANIMALS = [
-  '쥐',
-  '소',
-  '호랑이',
-  '토끼',
-  '용',
-  '뱀',
-  '말',
-  '양',
-  '원숭이',
-  '닭',
-  '개',
-  '돼지',
-] as const;
+const BRANCH_ANIMAL: Record<string, string> = {
+  자: '쥐',
+  축: '소',
+  인: '호랑이',
+  묘: '토끼',
+  진: '용',
+  사: '뱀',
+  오: '말',
+  미: '양',
+  신: '원숭이',
+  유: '닭',
+  술: '개',
+  해: '돼지',
+};
 
 const LUCK = [
   '가까운 곳에서 따뜻한 인연이 스며들 기운이 보여요.',
@@ -80,6 +82,14 @@ const TIPS = [
   '밤하늘보다 발밑의 길을 먼저 살피면 좋아요.',
 ];
 
+const ELEMENT_BLURB: Record<FiveElement, string> = {
+  목: '뻗어 나가는 목(木)의 기운',
+  화: '환하게 피어오르는 화(火)의 기운',
+  토: '중심에 머무르는 토(土)의 기운',
+  금: '또렷하게 벼려진 금(金)의 기운',
+  수: '깊고 유연한 수(水)의 기운',
+};
+
 function hashString(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) {
@@ -99,16 +109,25 @@ function parseDate(iso: string): { y: number; m: number; d: number } | null {
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
-  if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  if (
-    dt.getUTCFullYear() !== y ||
-    dt.getUTCMonth() !== mo - 1 ||
-    dt.getUTCDate() !== d
-  ) {
-    return null;
-  }
+  if (y < 1800 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   return { y, m: mo, d };
+}
+
+function parseTime(raw: string | undefined): {
+  hour: number;
+  minute: number;
+  provided: boolean;
+} | { error: string } {
+  const time = (raw ?? '').trim();
+  if (!time) return { hour: 12, minute: 0, provided: false };
+  const m = /^(\d{1,2}):(\d{2})$/.exec(time);
+  if (!m) return { error: '출생 시간은 HH:MM 형식으로 입력하거나 비워 두세요.' };
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return { error: '출생 시간이 올바르지 않아요.' };
+  }
+  return { hour, minute, provided: true };
 }
 
 function genderPhrase(g: SajuGender | undefined, seed: number): string {
@@ -118,53 +137,82 @@ function genderPhrase(g: SajuGender | undefined, seed: number): string {
   return pick(['오묘한 결', '고요한 기운', '잔잔한 빛'], seed, 6);
 }
 
+function formatPillarsLine(p: {
+  year: string;
+  month: string;
+  day: string;
+  hour: string;
+}): string {
+  return `연 ${p.year} · 월 ${p.month} · 일 ${p.day} · 시 ${p.hour}`;
+}
+
 /**
- * Build a fun, readable Korean saju-style blurb from birth fields.
- * Deterministic for the same inputs so re-reads feel consistent.
+ * Build a reading from birth fields.
+ * Four pillars come from `manseryeok`; interpretive lines are entertainment copy
+ * seeded from the real pillar strings so re-reads stay consistent.
  */
-export function generateSajuReading(input: SajuBirthInput): SajuReading | { error: string } {
+export function generateSajuReading(
+  input: SajuBirthInput,
+): SajuReading | { error: string } {
   const parsed = parseDate(input.birthDate);
   if (!parsed) {
     return { error: '생년월일을 YYYY-MM-DD 형식으로 입력해 주세요.' };
   }
 
-  const time = (input.birthTime ?? '').trim();
-  if (time && !/^\d{1,2}:\d{2}$/.test(time)) {
-    return { error: '출생 시간은 HH:MM 형식으로 입력하거나 비워 두세요.' };
+  const time = parseTime(input.birthTime);
+  if ('error' in time) return time;
+
+  const calendar = input.calendar === 'lunar' ? 'lunar' : 'solar';
+  const isLeapMonth = calendar === 'lunar' && Boolean(input.isLeapMonth);
+  const gender =
+    input.gender === 'female' || input.gender === 'male'
+      ? input.gender
+      : undefined;
+
+  let pillars;
+  try {
+    pillars = calculateFourPillars({
+      year: parsed.y,
+      month: parsed.m,
+      day: parsed.d,
+      hour: time.hour,
+      minute: time.minute,
+      isLunar: calendar === 'lunar',
+      isLeapMonth,
+      gender,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '알 수 없는 오류';
+    return { error: `만세력 계산에 실패했어요: ${msg}` };
   }
 
-  const key = `${input.birthDate}|${time}|${input.gender ?? 'unknown'}`;
-  const seed = hashString(key);
+  const obj = pillars.toObject();
+  const pillarsLine = formatPillarsLine(obj);
+  const seed = hashString(
+    `${obj.year}|${obj.month}|${obj.day}|${obj.hour}|${input.gender ?? 'unknown'}`,
+  );
 
-  const yearPillar =
-    HEAVENLY[(parsed.y + seed) % HEAVENLY.length]! +
-    EARTHLY[(parsed.y + seed * 3) % EARTHLY.length]!;
-  const monthPillar =
-    HEAVENLY[(parsed.m + seed) % HEAVENLY.length]! +
-    EARTHLY[(parsed.m + seed * 5) % EARTHLY.length]!;
-  const dayPillar =
-    HEAVENLY[(parsed.d + seed) % HEAVENLY.length]! +
-    EARTHLY[(parsed.d + seed * 7) % EARTHLY.length]!;
-  const hourIdx = time
-    ? (Number(time.split(':')[0]) + seed) % EARTHLY.length
-    : (seed >> 4) % EARTHLY.length;
-  const hourPillar =
-    HEAVENLY[(hourIdx + seed) % HEAVENLY.length]! + EARTHLY[hourIdx]!;
-
-  const element = pick(ELEMENTS, seed, 1);
-  const animal = ANIMALS[(parsed.y - 4 + 1200) % 12]!;
+  const dayStemElement = pillars.dayElement.stem;
+  const animal =
+    BRANCH_ANIMAL[pillars.year.earthlyBranch] ?? pillars.year.earthlyBranch;
   const vibe = genderPhrase(input.gender, seed);
+  const calLabel =
+    calendar === 'lunar'
+      ? isLeapMonth
+        ? '음력(윤달)'
+        : '음력'
+      : '양력';
 
-  const timeNote = time
-    ? `출생 시각 ${time}의 시주가 하루의 리듬을 살짝 비틀어 줍니다.`
-    : '출생 시각을 모르셔도 괜찮아요 — 일주를 중심으로 가볍게 풀어 보았습니다.';
+  const timeNote = time.provided
+    ? `출생 시각 ${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')} 기준으로 시주까지 계산했어요.`
+    : '출생 시각을 비워 두어 시주는 정오(12:00)로 참고 계산했어요. 시간이 있다면 다시 입력해 보세요.';
 
-  const title = `${animal}띠 · ${element}의 ${vibe}`;
-  const pillarsLine = `연 ${yearPillar} · 월 ${monthPillar} · 일 ${dayPillar} · 시 ${hourPillar}`;
+  const title = `${animal}띠 · ${ELEMENT_BLURB[dayStemElement]} · ${vibe}`;
 
   const body = [
-    `${parsed.y}년 ${parsed.m}월 ${parsed.d}일생, ${animal}띠의 흐름이 느껴집니다.`,
-    `사주 네 기둥을 재미로 펼치면 ${pillarsLine} — 오늘의 테마는 「${element}」예요.`,
+    `${calLabel} ${parsed.y}년 ${parsed.m}월 ${parsed.d}일생 — 연지 ${pillars.year.earthlyBranch}(${animal}띠)의 흐름이 보여요.`,
+    `만세력 사주 네 기둥: ${pillarsLine}`,
+    `일간은 ${pillars.day.heavenlyStem}(${dayStemElement}) — ${ELEMENT_BLURB[dayStemElement]}이 중심이에요.`,
     pick(LUCK, seed, 11),
     pick(CAREER, seed, 13),
     pick(LOVE, seed, 17),
@@ -174,9 +222,10 @@ export function generateSajuReading(input: SajuBirthInput): SajuReading | { erro
   return {
     title,
     pillarsLine,
+    pillars: obj,
     body,
     tip: `오늘의 작은 처방: ${pick(TIPS, seed, 19)}`,
     disclaimer:
-      '※ 재미로 즐기는 오락용 사주 느낌 읽기입니다. 실제 점술·운세 상담이 아니에요.',
+      '※ 사주 네 기둥은 만세력(manseryeok · KASI 기반)으로 계산했고, 아래 풀이는 재미로 읽는 오락용 해석입니다. 실제 점술·운세 상담이 아니에요.',
   };
 }

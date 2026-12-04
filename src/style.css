@@ -959,6 +959,23 @@ body {
   color: rgba(242, 228, 200, 0.72);
 }
 
+.saju-panel__privacy {
+  margin: 0.7rem 0 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(126, 168, 150, 0.12);
+  border: 1px solid rgba(126, 168, 150, 0.32);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: rgba(220, 236, 228, 0.88);
+  text-align: left;
+}
+
+.saju-panel__privacy strong {
+  color: #c8e4d4;
+  font-weight: 700;
+}
+
 .saju-panel__form {
   display: grid;
   gap: 0.7rem;
@@ -1051,12 +1068,44 @@ body {
   text-align: center;
 }
 
+.saju-panel__field--check span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.saju-panel__field--check input {
+  width: auto;
+}
+
 .saju-panel__pillars {
-  margin: 0 0 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin: 0 0 0.85rem;
+}
+
+.saju-panel__pillar {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.45rem 0.35rem;
+  border-radius: 8px;
+  background: rgba(201, 160, 96, 0.1);
+  border: 1px solid rgba(201, 160, 96, 0.28);
   text-align: center;
-  font-size: 0.92rem;
+}
+
+.saju-panel__pillar-label {
+  font-size: 0.72rem;
+  color: rgba(242, 228, 200, 0.65);
+  letter-spacing: 0.06em;
+}
+
+.saju-panel__pillar-value {
+  font-size: 1.05rem;
+  font-weight: 700;
   color: #d2a76a;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
 }
 
 .saju-panel__body {

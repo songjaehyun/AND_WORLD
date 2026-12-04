@@ -115,7 +115,7 @@ Korean (and other) input is supported in the chat field. Movement pauses while c
 | 결혼식장 | Admin only (**결혼식 코드** panel) | 5 | 1 hour | Door → 예 → enter valid code |
 | 노래방 | Any player at the door | 6 | 30 minutes | Door → 예 → join code **or** 새 방 만들기 |
 | 카페 | — | — | — | Open enter (예/아니오 only) |
-| 사주집 | — | — | — | Open enter (예/아니오 only); talk to NPC for a fun client-side saju reading |
+| 사주집 | — | — | — | Open enter (예/아니오 only); talk to NPC — four pillars via `manseryeok` (KASI), plus fun interpretive copy |
 
 Presence uses `scene` + `roomKey` (`wedding:CODE` / `karaoke:CODE`) so different codes are separate hangouts. Expired rooms are pruned on list/join (Firebase RTDB + mock `localStorage`).
 

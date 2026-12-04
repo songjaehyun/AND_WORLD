@@ -13,20 +13,20 @@ export function validateSignup(input: {
 }): string | null {
   const username = input.username.trim();
   if (!USERNAME_RE.test(username)) {
-    return 'Username: 3–20 letters, numbers, or underscore.';
+    return '아이디: 3–20자의 영문, 숫자, 밑줄만 가능합니다.';
   }
   if (input.password.length < 6) {
-    return 'Password must be at least 6 characters.';
+    return '비밀번호는 6자 이상이어야 합니다.';
   }
   if (input.password.length > 72) {
-    return 'Password is too long.';
+    return '비밀번호가 너무 깁니다.';
   }
   const nick = input.nickname.trim();
   if (nick.length < 1 || nick.length > 24) {
-    return 'Nickname must be 1–24 characters.';
+    return '닉네임은 1–24자여야 합니다.';
   }
   if (!EMAIL_RE.test(input.email.trim())) {
-    return 'Enter a valid email (stored for later recovery).';
+    return '올바른 이메일을 입력하세요 (나중에 찾기에 사용).';
   }
   return null;
 }
@@ -35,7 +35,7 @@ export function validateLogin(input: {
   username: string;
   password: string;
 }): string | null {
-  if (!input.username.trim()) return 'Enter your username.';
-  if (!input.password) return 'Enter your password.';
+  if (!input.username.trim()) return '아이디를 입력하세요.';
+  if (!input.password) return '비밀번호를 입력하세요.';
   return null;
 }

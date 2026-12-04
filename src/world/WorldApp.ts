@@ -12,6 +12,11 @@ import {
   renderChatLog,
 } from '../ui/chatDock';
 import {
+  hideDoorPrompt,
+  isDoorPromptOpen,
+  showDoorPrompt,
+} from '../ui/doorPrompt';
+import {
   PLAYER_RADIUS,
   PLAYER_SPEED,
   SPAWN,
@@ -29,6 +34,7 @@ import {
   type CharacterRig,
 } from './createCharacter';
 import { createEnvironment } from './createEnvironment';
+import { createInteriors } from './createInteriors';
 import {
   clearMovementKeys,
   readMoveAxes,
@@ -36,6 +42,16 @@ import {
 } from './input';
 import { WorldOverlays } from './overlays';
 import { isEconomyPanelOpen } from '../ui/economyPanels';
+import {
+  BUILDINGS,
+  DEFAULT_SCENE,
+  DOOR_TRIGGER_RADIUS,
+  EXIT_TRIGGER_RADIUS,
+  SCENE_LABELS_KO,
+  type BuildingDef,
+  type BuildingId,
+  type SceneId,
+} from './scenes';
 
 type RemoteRig = {
   character: CharacterRig;
@@ -43,6 +59,7 @@ type RemoteRig = {
   name: string;
   color: number;
   loadoutKey: string;
+  scene: SceneId;
 };
 
 export class WorldApp {
@@ -75,6 +92,12 @@ export class WorldApp {
   private windTargets: THREE.Object3D[] = [];
   private windTime = 0;
 
+  private parkRoot: THREE.Group;
+  private interiorRoots: Map<BuildingId, THREE.Group>;
+  private currentScene: SceneId = DEFAULT_SCENE;
+  private promptCooldownUntil = 0;
+  private lastPromptKey: string | null = null;
+
   private unsubPlayers: (() => void) | null = null;
   private unsubChat: (() => void) | null = null;
   private unsubFocus: (() => void) | null = null;
@@ -103,21 +126,23 @@ export class WorldApp {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.08;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(
       48,
       Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1),
       1,
-      4000,
+      5000,
     );
     this.camera.position.set(SPAWN.x, 220, SPAWN.y + 260);
 
     this.overlays = new WorldOverlays(container);
 
     const env = createEnvironment(this.scene);
+    this.parkRoot = env.parkRoot;
     this.windTargets = env.windTargets;
+    this.interiorRoots = createInteriors(this.scene);
 
     const ringGeo = new THREE.RingGeometry(
       CHAT_PROXIMITY_RADIUS - 3,
@@ -135,6 +160,8 @@ export class WorldApp {
     this.proximityRing.rotation.x = -Math.PI / 2;
     this.proximityRing.position.y = 0.6;
     this.scene.add(this.proximityRing);
+
+    this.setSceneHud(DEFAULT_SCENE);
   }
 
   start(): void {
@@ -193,16 +220,23 @@ export class WorldApp {
     this.lastSent = { x: me.x, y: me.y };
     this.displayName = me.name;
     this.camera.position.set(me.x, 220, me.y + 260);
+    if (me.scene && me.scene !== DEFAULT_SCENE) {
+      this.applySceneVisuals(me.scene);
+      this.currentScene = me.scene;
+    }
   }
 
   private syncRemotes(players: PlayerState[]): void {
-    const others = players.filter((p) => !p.isSelf);
+    const others = players.filter(
+      (p) => !p.isSelf && (p.scene ?? DEFAULT_SCENE) === this.currentScene,
+    );
     const seen = new Set<string>();
 
     for (const p of others) {
       seen.add(p.id);
       const equipped = p.equipped ?? emptyLoadout();
       const key = loadoutKey(equipped);
+      const scene = p.scene ?? DEFAULT_SCENE;
       let rig = this.remotes.get(p.id);
       if (!rig) {
         const character = createCharacter(p.color, p.name, equipped);
@@ -214,6 +248,7 @@ export class WorldApp {
           name: p.name,
           color: p.color,
           loadoutKey: key,
+          scene,
         };
         this.remotes.set(p.id, rig);
       } else if (rig.loadoutKey !== key) {
@@ -223,6 +258,7 @@ export class WorldApp {
       rig.target.x = p.x;
       rig.target.z = p.y;
       rig.name = p.name;
+      rig.scene = scene;
     }
 
     for (const [id, rig] of this.remotes) {
@@ -294,7 +330,6 @@ export class WorldApp {
   };
 
   private update(dt: number): void {
-    // Canopy sway
     for (let i = 0; i < this.windTargets.length; i++) {
       const t = this.windTargets[i]!;
       t.rotation.z = Math.sin(this.windTime * 0.7 + i * 0.4) * 0.04;
@@ -304,7 +339,10 @@ export class WorldApp {
     if (!this.local) return;
 
     const typing =
-      this.chatFocused || isChatInputFocused() || isEconomyPanelOpen();
+      this.chatFocused ||
+      isChatInputFocused() ||
+      isEconomyPanelOpen() ||
+      isDoorPromptOpen();
     const axes = readMoveAxes(typing);
     let vx = axes.x;
     let vz = axes.y;
@@ -315,15 +353,16 @@ export class WorldApp {
       vx /= len;
       vz /= len;
       const dist = PLAYER_SPEED * dt;
+      const bounds = this.movementBounds();
       this.localPos.x = clamp(
         this.localPos.x + vx * dist,
-        PLAYER_RADIUS,
-        WORLD_WIDTH - PLAYER_RADIUS,
+        bounds.minX,
+        bounds.maxX,
       );
       this.localPos.z = clamp(
         this.localPos.z + vz * dist,
-        PLAYER_RADIUS,
-        WORLD_HEIGHT - PLAYER_RADIUS,
+        bounds.minZ,
+        bounds.maxZ,
       );
       moving = true;
       this.refreshNearbyChat();
@@ -332,28 +371,23 @@ export class WorldApp {
     setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
     animateCharacterWalk(this.local, moving, vx, vz, dt);
 
-    // Camera follow — soft third-person
-    const desired = new THREE.Vector3(
-      this.localPos.x,
-      210,
-      this.localPos.z + 250,
-    );
+    // Park: camera south of the avatar. Interiors: camera near the exit looking in.
+    const indoors = this.currentScene !== 'park';
+    const desired = indoors
+      ? new THREE.Vector3(this.localPos.x, 155, this.localPos.z - 170)
+      : new THREE.Vector3(this.localPos.x, 210, this.localPos.z + 250);
     this.camera.position.lerp(desired, 1 - Math.exp(-3.2 * dt));
-    const look = new THREE.Vector3(
-      this.localPos.x,
-      28,
-      this.localPos.z - 20,
-    );
+    const look = indoors
+      ? new THREE.Vector3(this.localPos.x, 32, this.localPos.z + 50)
+      : new THREE.Vector3(this.localPos.x, 28, this.localPos.z - 20);
     this.camera.lookAt(look);
 
-    // Proximity ring fade
     this.proximityAlpha +=
       (this.proximityTarget - this.proximityAlpha) * Math.min(1, dt * 6);
     const ringMat = this.proximityRing.material as THREE.MeshBasicMaterial;
     ringMat.opacity = this.proximityAlpha;
     this.proximityRing.position.x = this.localPos.x;
     this.proximityRing.position.z = this.localPos.z;
-    // Gentle pulse while visible
     if (this.proximityAlpha > 0.01) {
       const pulse = 1 + Math.sin(this.windTime * 2.2) * 0.015;
       this.proximityRing.scale.set(pulse, pulse, pulse);
@@ -388,12 +422,162 @@ export class WorldApp {
       );
     }
 
-    // Soft refresh so walk-away drops distant speech
     if (Math.floor(this.windTime * 4) !== Math.floor((this.windTime - dt) * 4)) {
       this.refreshNearbyChat();
     }
 
+    this.checkDoors();
     this.projectOverlays();
+  }
+
+  private movementBounds(): {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  } {
+    if (this.currentScene === 'park') {
+      return {
+        minX: PLAYER_RADIUS,
+        maxX: WORLD_WIDTH - PLAYER_RADIUS,
+        minZ: PLAYER_RADIUS,
+        maxZ: WORLD_HEIGHT - PLAYER_RADIUS,
+      };
+    }
+    const b = BUILDINGS.find((x) => x.id === this.currentScene)!;
+    const ox = b.interiorOrigin.x;
+    const oz = b.interiorOrigin.z;
+    const halfW = this.currentScene === 'wedding' ? 95 : 80;
+    const halfD = 125;
+    return {
+      minX: ox - halfW + PLAYER_RADIUS,
+      maxX: ox + halfW - PLAYER_RADIUS,
+      minZ: oz - halfD + PLAYER_RADIUS,
+      maxZ: oz + halfD - PLAYER_RADIUS,
+    };
+  }
+
+  private checkDoors(): void {
+    if (isDoorPromptOpen()) return;
+    if (performance.now() < this.promptCooldownUntil) return;
+    if (
+      this.chatFocused ||
+      isChatInputFocused() ||
+      isEconomyPanelOpen()
+    ) {
+      return;
+    }
+
+    if (this.currentScene === 'park') {
+      let nearDoor: BuildingDef | null = null;
+      for (const b of BUILDINGS) {
+        const dist = Math.hypot(
+          this.localPos.x - b.door.x,
+          this.localPos.z - b.door.z,
+        );
+        if (dist <= DOOR_TRIGGER_RADIUS) {
+          nearDoor = b;
+          break;
+        }
+      }
+      if (!nearDoor) {
+        // Must leave the trigger before the same door can re-prompt.
+        this.lastPromptKey = null;
+        return;
+      }
+      const key = `enter:${nearDoor.id}`;
+      if (this.lastPromptKey === key) return;
+      this.lastPromptKey = key;
+      showDoorPrompt({
+        message: `${nearDoor.nameKo} 들어가시겠습니까?`,
+        onChoose: (choice) => {
+          this.promptCooldownUntil = performance.now() + 900;
+          if (choice === 'yes') {
+            this.lastPromptKey = null;
+            this.enterBuilding(nearDoor!);
+          }
+          // On 아니오, keep lastPromptKey until the player walks away.
+        },
+      });
+      return;
+    }
+
+    const b = BUILDINGS.find((x) => x.id === this.currentScene);
+    if (!b) return;
+    const dist = Math.hypot(
+      this.localPos.x - b.exitDoor.x,
+      this.localPos.z - b.exitDoor.z,
+    );
+    if (dist <= EXIT_TRIGGER_RADIUS) {
+      const key = `exit:${b.id}`;
+      if (this.lastPromptKey === key) return;
+      this.lastPromptKey = key;
+      showDoorPrompt({
+        message: `공원으로 나가시겠습니까?`,
+        onChoose: (choice) => {
+          this.promptCooldownUntil = performance.now() + 900;
+          if (choice === 'yes') {
+            this.lastPromptKey = null;
+            this.exitBuilding(b);
+          }
+        },
+      });
+    } else {
+      this.lastPromptKey = null;
+    }
+  }
+
+  private enterBuilding(b: BuildingDef): void {
+    this.localPos = { x: b.interiorSpawn.x, z: b.interiorSpawn.z };
+    if (this.local) setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
+    // Camera from the exit side looking into the room (altar / stage / counter).
+    this.camera.position.set(this.localPos.x, 160, this.localPos.z - 160);
+    this.applySceneVisuals(b.id);
+    this.currentScene = b.id;
+    this.presence.publishScene(b.id);
+    this.presence.publishPosition(this.localPos.x, this.localPos.z);
+    this.setSceneHud(b.id);
+    this.syncRemotes(this.players);
+    this.refreshNearbyChat();
+  }
+
+  private exitBuilding(b: BuildingDef): void {
+    this.localPos = { x: b.exitSpawn.x, z: b.exitSpawn.z };
+    if (this.local) setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
+    this.camera.position.set(this.localPos.x, 220, this.localPos.z + 250);
+    this.applySceneVisuals(DEFAULT_SCENE);
+    this.currentScene = DEFAULT_SCENE;
+    this.presence.publishScene(DEFAULT_SCENE);
+    this.presence.publishPosition(this.localPos.x, this.localPos.z);
+    this.setSceneHud(DEFAULT_SCENE);
+    this.syncRemotes(this.players);
+    this.refreshNearbyChat();
+  }
+
+  private applySceneVisuals(sceneId: SceneId): void {
+    this.parkRoot.visible = sceneId === 'park';
+    for (const [id, root] of this.interiorRoots) {
+      root.visible = id === sceneId;
+    }
+    // Soft fog/sky tweak per place
+    if (sceneId === 'park') {
+      this.scene.background = new THREE.Color(0xd8e6f0);
+      this.scene.fog = new THREE.FogExp2(0xc5d5c8, 0.00042);
+    } else if (sceneId === 'wedding') {
+      this.scene.background = new THREE.Color(0xf2ebe3);
+      this.scene.fog = new THREE.FogExp2(0xe8dfd4, 0.0012);
+    } else if (sceneId === 'cafe') {
+      this.scene.background = new THREE.Color(0xcbb89a);
+      this.scene.fog = new THREE.FogExp2(0xb89a78, 0.0014);
+    } else {
+      this.scene.background = new THREE.Color(0x1a1524);
+      this.scene.fog = new THREE.FogExp2(0x2a2438, 0.0016);
+    }
+  }
+
+  private setSceneHud(sceneId: SceneId): void {
+    const el = document.querySelector<HTMLElement>('#hud-scene');
+    if (el) el.textContent = SCENE_LABELS_KO[sceneId];
   }
 
   private projectOverlays(): void {
@@ -404,7 +588,7 @@ export class WorldApp {
     if (this.local) {
       const me = this.players.find((p) => p.isSelf);
       const name = me?.name ?? this.displayName;
-      this.overlays.upsertLabel(this.presence.selfId, `${name} (you)`, true);
+      this.overlays.upsertLabel(this.presence.selfId, `${name} (나)`, true);
       keep.add(`label:${this.presence.selfId}`);
       const lp = new THREE.Vector3();
       this.local.labelAnchor.getWorldPosition(lp);
@@ -453,6 +637,7 @@ export class WorldApp {
     this.unsubChat?.();
     this.unsubFocus?.();
     this.unsubKeys?.();
+    hideDoorPrompt();
     this.overlays.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

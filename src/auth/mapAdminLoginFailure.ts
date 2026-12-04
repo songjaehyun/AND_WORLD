@@ -14,23 +14,23 @@ export function mapAdminLoginFailure(err: unknown): string {
     code === 'auth/user-not-found' ||
     code === 'auth/invalid-email'
   ) {
-    return 'Invalid admin credentials.';
+    return '관리자 자격 증명이 올바르지 않습니다.';
   }
 
   if (code === 'auth/unauthorized-domain') {
-    return 'Unauthorized domain: add this host under Firebase Authentication → Settings → Authorized domains.';
+    return '허용되지 않은 도메인입니다. Firebase Authentication → Settings → Authorized domains에 이 호스트를 추가하세요.';
   }
 
   if (code === 'auth/too-many-requests') {
-    return 'Too many failed admin login attempts. Try again later.';
+    return '관리자 로그인 실패가 너무 많습니다. 나중에 다시 시도하세요.';
   }
 
   if (code === 'auth/network-request-failed') {
-    return 'Network error reaching Firebase Auth. Check connectivity and VITE_FIREBASE_AUTH_DOMAIN.';
+    return 'Firebase Auth 네트워크 오류. 연결과 VITE_FIREBASE_AUTH_DOMAIN을 확인하세요.';
   }
 
   if (code === 'auth/user-disabled') {
-    return 'This admin account is disabled in Firebase Authentication.';
+    return '이 관리자 계정은 Firebase Authentication에서 비활성화되어 있습니다.';
   }
 
   if (
@@ -38,14 +38,14 @@ export function mapAdminLoginFailure(err: unknown): string {
     /permission[_ ]denied/i.test(code) ||
     /permission[_ ]denied/i.test(message)
   ) {
-    return 'RTDB permission denied reading admins/{uid}. Authenticated users need .read when auth.uid === $uid (see README / database.rules.json).';
+    return 'admins/{uid} 읽기 RTDB 권한 거부. auth.uid === $uid일 때 .read가 필요합니다 (README / database.rules.json 참고).';
   }
 
   if (code) {
-    return `Admin login failed (${code}).`;
+    return `관리자 로그인 실패 (${code}).`;
   }
 
-  return 'Admin login failed.';
+  return '관리자 로그인에 실패했습니다.';
 }
 
 function extractFirebaseCode(err: unknown): string {

@@ -14,10 +14,10 @@ export async function requestEarnStub(): Promise<{
   return {
     granted: 0,
     reason:
-      'Ad rewards are not implemented yet. Regular players start with a small test balance; admins have unlimited coins.',
+      '광고 적립은 아직 없습니다. 일반 플레이어는 테스트용 소액 코인으로 시작하고, 관리자는 코인 무제한입니다.',
   };
 }
 
 export function describeEconomyPlan(): string {
-  return `Users start with ${STARTING_COINS} coins for testing. Earn-via-ads comes later (see requestEarnStub). Admins have unlimited coins.`;
+  return `테스트용으로 ${STARTING_COINS} 코인으로 시작합니다. 광고 적립은 나중에(requestEarnStub). 관리자는 코인 무제한.`;
 }

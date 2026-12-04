@@ -1,6 +1,6 @@
 # AND_WORLD
 
-A browser **3D** hangout world: walk a shared clearing together and chat with whoever is nearby. Social-first — gather close, talk, hang out. Buy and equip procedural cosmetics from a shop / wardrobe overlay.
+A browser **3D** hangout world: walk a shared **park** together, enter buildings (결혼식장 · 카페 · 노래방), and chat with whoever is nearby in the same scene. Social-first — gather close, talk, hang out. Buy and equip procedural cosmetics from a shop / wardrobe overlay. Player-facing UI copy is Korean.
 
 ## Play here
 
@@ -192,8 +192,16 @@ Note: unlimited admin coins are enforced in the client when `admins/{uid}` is tr
 | `users/{uid}/profile` | `username`, `nickname`, `email`, `createdAt` |
 | `users/{uid}/economy` | `coins`, `owned[]`, `equipped{hat,clothes,shoes}` |
 | `admins/{uid}` | `true` for admin unlimited coins |
-| `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `equipped`, `updatedAt` |
+| `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `equipped`, `scene`, `updatedAt` |
 | `rooms/{roomId}/messages/{msgId}` | Ephemeral speech |
+
+### Scenes (multiplayer)
+
+Presence field `scene` is one of: `park` | `wedding` | `cafe` | `karaoke`.
+
+- Local enter/exit always works (door confirm → load interior / return to park).
+- Clients only **render remotes that share the local `scene`**, and proximity chat also requires the same scene.
+- Firebase / BroadcastChannel publish `scene` with position updates so others can see who entered which building (minimap shows Korean scene labels). Older clients missing `scene` are treated as `park`.
 
 ## Scripts
 
@@ -208,10 +216,10 @@ Deploy: `.github/workflows/deploy-pages.yml` on every push to `main` (and `workf
 ## Stack
 
 - [Vite](https://vitejs.dev/) + TypeScript
-- [Three.js](https://threejs.org/) — 3D clearing, procedural characters, camera follow
+- [Three.js](https://threejs.org/) — 3D park + interiors, procedural characters, camera follow
 - [Firebase](https://firebase.google.com/) — Email/Password auth + Realtime Database presence/chat/economy
 
-Characters and cosmetics are original procedural meshes (no third-party IP).
+Characters, park props, and building meshes are original procedural geometry (no third-party IP).
 
 ## Project layout
 
@@ -220,10 +228,19 @@ src/
   auth/         player signup/login + recovery stub; admin entry wiring
   config/       env + Firebase init
   economy/      catalog, coins, shop logic, admin gate helpers, earn stub
-  net/          presence + proximity chat (Firebase + mock)
-  world/        Three.js boot, environment, characters, overlays
-  ui/           auth screen, HUD, shop/wardrobe panels, chat dock
+  net/          presence + proximity chat (Firebase + mock), scene id
+  world/        Three.js boot, park, interiors, characters, overlays, scenes
+  ui/           auth screen, HUD, shop/wardrobe, chat dock, door prompt
 ```
+
+## Korean smoke test (park + buildings)
+
+1. `npm install && npm run dev` → 회원가입 / 로그인 (Korean tabs).
+2. Confirm park: grass, paths, trees, benches, three labeled buildings.
+3. Walk to a door → `{건물이름} 들어가시겠습니까?` → **예** loads interior; **아니오** stays outside.
+4. Inside, walk to exit door → `공원으로 나가시겠습니까?` → **예** returns to park.
+5. Second tab / account: enter a building; other tab’s minimap shows scene; remotes only appear when both share the same `scene`.
+6. Shop / wardrobe / proximity chat still work in park and interiors.
 
 ## License
 

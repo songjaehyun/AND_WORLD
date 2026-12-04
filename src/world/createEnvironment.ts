@@ -1,19 +1,27 @@
 import * as THREE from 'three';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './constants';
+import { BUILDINGS, type BuildingDef } from './scenes';
 
-/** Warm cedar-grove atmosphere — not purple-default AI look. */
+/** Readable park atmosphere — warm daylight, green grass, soft paths. */
 export const WORLD_COLORS = {
-  sky: 0xc9b8a0,
-  fog: 0xb9a894,
-  ground: 0x3d4a3a,
-  groundAlt: 0x465640,
-  path: 0x6a5a48,
-  trunk: 0x5a4636,
-  canopy: 0x3f6b4e,
-  canopyAlt: 0x4a7a58,
-  rock: 0x6e675c,
-  accent: 0xc4a574,
-  rim: 0xffd2a1,
+  sky: 0xd8e6f0,
+  fog: 0xc5d5c8,
+  grass: 0x5f8f4e,
+  grassAlt: 0x6a9a58,
+  grassDeep: 0x4e7a42,
+  path: 0xc4b49a,
+  pathEdge: 0xb09a78,
+  trunk: 0x6b5340,
+  canopy: 0x3f8a4a,
+  canopyAlt: 0x4f9a58,
+  canopyDark: 0x2f6e3c,
+  bench: 0x8a6a48,
+  benchMetal: 0x6e675c,
+  flower: 0xe8a0b0,
+  flowerAlt: 0xe8c56a,
+  bush: 0x3d7a48,
+  accent: 0xd2a76a,
+  rim: 0xffe2b8,
 };
 
 function seeded(n: number): () => number {
@@ -24,17 +32,22 @@ function seeded(n: number): () => number {
   };
 }
 
-export function createEnvironment(scene: THREE.Scene): {
+export type EnvironmentHandle = {
+  parkRoot: THREE.Group;
+  interiorRoots: Map<string, THREE.Group>;
   windTargets: THREE.Object3D[];
-} {
-  scene.background = new THREE.Color(WORLD_COLORS.sky);
-  scene.fog = new THREE.FogExp2(WORLD_COLORS.fog, 0.00055);
+  buildings: BuildingDef[];
+};
 
-  const hemi = new THREE.HemisphereLight(0xffe6c8, 0x2a3328, 0.85);
+export function createEnvironment(scene: THREE.Scene): EnvironmentHandle {
+  scene.background = new THREE.Color(WORLD_COLORS.sky);
+  scene.fog = new THREE.FogExp2(WORLD_COLORS.fog, 0.00042);
+
+  const hemi = new THREE.HemisphereLight(0xfff0dc, 0x3d5a38, 0.95);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(WORLD_COLORS.rim, 1.15);
-  sun.position.set(420, 680, 180);
+  const sun = new THREE.DirectionalLight(WORLD_COLORS.rim, 1.2);
+  sun.position.set(380, 720, 220);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 40;
@@ -46,76 +59,136 @@ export function createEnvironment(scene: THREE.Scene): {
   sun.shadow.bias = -0.0002;
   scene.add(sun);
 
-  const fill = new THREE.DirectionalLight(0x8fa88e, 0.28);
-  fill.position.set(-260, 220, -340);
+  const fill = new THREE.DirectionalLight(0xa8c4a0, 0.32);
+  fill.position.set(-280, 240, -320);
   scene.add(fill);
 
-  // Ground
-  const groundMat = new THREE.MeshStandardMaterial({
-    color: WORLD_COLORS.ground,
-    roughness: 0.95,
+  const parkRoot = new THREE.Group();
+  parkRoot.name = 'park';
+  scene.add(parkRoot);
+
+  const windTargets: THREE.Object3D[] = [];
+  const rand = seeded(42);
+
+  buildParkGround(parkRoot);
+  buildPaths(parkRoot);
+  buildTreesAndBenches(parkRoot, windTargets, rand);
+  buildBuildings(parkRoot);
+
+  const interiorRoots = new Map<string, THREE.Group>();
+  // Interiors are attached by createInteriors — placeholder map filled by caller.
+  return {
+    parkRoot,
+    interiorRoots,
+    windTargets,
+    buildings: BUILDINGS,
+  };
+}
+
+function buildParkGround(root: THREE.Group): void {
+  const grassMat = new THREE.MeshStandardMaterial({
+    color: WORLD_COLORS.grass,
+    roughness: 0.96,
     metalness: 0.02,
   });
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(WORLD_WIDTH, WORLD_HEIGHT, 1, 1),
-    groundMat,
+    grassMat,
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(WORLD_WIDTH / 2, 0, WORLD_HEIGHT / 2);
   ground.receiveShadow = true;
-  scene.add(ground);
+  root.add(ground);
 
-  // Soft checker patches
-  const patchMat = new THREE.MeshStandardMaterial({
-    color: WORLD_COLORS.groundAlt,
+  const altMat = new THREE.MeshStandardMaterial({
+    color: WORLD_COLORS.grassAlt,
     roughness: 1,
     metalness: 0,
   });
-  const patchGeo = new THREE.PlaneGeometry(72, 72);
-  for (let x = 60; x < WORLD_WIDTH - 40; x += 160) {
-    for (let z = 60; z < WORLD_HEIGHT - 40; z += 160) {
-      if (((x / 160) + (z / 160)) % 2 === 0) continue;
-      const patch = new THREE.Mesh(patchGeo, patchMat);
+  const deepMat = new THREE.MeshStandardMaterial({
+    color: WORLD_COLORS.grassDeep,
+    roughness: 1,
+    metalness: 0,
+  });
+  const patchGeo = new THREE.CircleGeometry(38, 20);
+  for (let x = 90; x < WORLD_WIDTH - 60; x += 130) {
+    for (let z = 90; z < WORLD_HEIGHT - 60; z += 130) {
+      const checker = ((x / 130) + (z / 130)) % 2 === 0;
+      const patch = new THREE.Mesh(patchGeo, checker ? altMat : deepMat);
       patch.rotation.x = -Math.PI / 2;
-      patch.position.set(x, 0.15, z);
+      patch.position.set(x + ((z / 130) % 2) * 20, 0.12, z);
+      patch.scale.set(0.85 + (x % 3) * 0.08, 1, 0.7 + (z % 3) * 0.1);
       patch.receiveShadow = true;
-      scene.add(patch);
+      root.add(patch);
     }
   }
+}
 
-  // Central hangout clearing (path ellipse)
-  const clearing = new THREE.Mesh(
-    new THREE.CircleGeometry(220, 48),
-    new THREE.MeshStandardMaterial({
-      color: WORLD_COLORS.path,
-      roughness: 0.92,
-      metalness: 0.03,
-    }),
-  );
-  clearing.rotation.x = -Math.PI / 2;
-  clearing.position.set(WORLD_WIDTH / 2, 0.25, WORLD_HEIGHT / 2);
-  clearing.scale.set(1.35, 1, 0.95);
-  clearing.receiveShadow = true;
-  scene.add(clearing);
+function buildPaths(root: THREE.Group): void {
+  const pathMat = new THREE.MeshStandardMaterial({
+    color: WORLD_COLORS.path,
+    roughness: 0.92,
+    metalness: 0.03,
+  });
+  const edgeMat = new THREE.MeshStandardMaterial({
+    color: WORLD_COLORS.pathEdge,
+    roughness: 0.95,
+    metalness: 0.02,
+  });
 
-  // Soft ring suggesting hangout radius atmosphere (decorative, not chat UI)
+  // Central plaza
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(160, 48), pathMat);
+  plaza.rotation.x = -Math.PI / 2;
+  plaza.position.set(WORLD_WIDTH / 2, 0.22, WORLD_HEIGHT / 2);
+  plaza.receiveShadow = true;
+  root.add(plaza);
+
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(250, 258, 64),
+    new THREE.RingGeometry(168, 176, 64),
     new THREE.MeshBasicMaterial({
       color: WORLD_COLORS.accent,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.22,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(WORLD_WIDTH / 2, 0.4, WORLD_HEIGHT / 2);
-  scene.add(ring);
+  ring.position.set(WORLD_WIDTH / 2, 0.35, WORLD_HEIGHT / 2);
+  root.add(ring);
 
-  const windTargets: THREE.Object3D[] = [];
-  const rand = seeded(42);
+  // Cross paths toward buildings
+  const paths: Array<{ x: number; z: number; w: number; d: number; rot?: number }> = [
+    { x: 1100, z: 620, w: 48, d: 280 }, // north to wedding
+    { x: 1280, z: 860, w: 42, d: 260, rot: -0.55 }, // SE to cafe
+    { x: 920, z: 860, w: 42, d: 260, rot: 0.55 }, // SW to karaoke
+    { x: 1100, z: 1100, w: 52, d: 220 }, // south spur
+    { x: 700, z: 800, w: 36, d: 200, rot: 1.1 },
+    { x: 1500, z: 800, w: 36, d: 200, rot: -1.1 },
+  ];
 
+  for (const p of paths) {
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(p.w + 10, p.d + 8), edgeMat);
+    edge.rotation.x = -Math.PI / 2;
+    if (p.rot) edge.rotation.z = p.rot;
+    edge.position.set(p.x, 0.18, p.z);
+    edge.receiveShadow = true;
+    root.add(edge);
+
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), pathMat);
+    mesh.rotation.x = -Math.PI / 2;
+    if (p.rot) mesh.rotation.z = p.rot;
+    mesh.position.set(p.x, 0.28, p.z);
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+}
+
+function buildTreesAndBenches(
+  root: THREE.Group,
+  windTargets: THREE.Object3D[],
+  rand: () => number,
+): void {
   const trunkMat = new THREE.MeshStandardMaterial({
     color: WORLD_COLORS.trunk,
     roughness: 0.9,
@@ -123,75 +196,259 @@ export function createEnvironment(scene: THREE.Scene): {
   const canopyMats = [
     new THREE.MeshStandardMaterial({ color: WORLD_COLORS.canopy, roughness: 0.85 }),
     new THREE.MeshStandardMaterial({ color: WORLD_COLORS.canopyAlt, roughness: 0.85 }),
+    new THREE.MeshStandardMaterial({ color: WORLD_COLORS.canopyDark, roughness: 0.85 }),
   ];
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: WORLD_COLORS.rock,
-    roughness: 0.95,
+  const bushMat = new THREE.MeshStandardMaterial({
+    color: WORLD_COLORS.bush,
+    roughness: 0.9,
   });
+  const benchMat = new THREE.MeshStandardMaterial({
+    color: WORLD_COLORS.bench,
+    roughness: 0.85,
+  });
+  const metalMat = new THREE.MeshStandardMaterial({
+    color: WORLD_COLORS.benchMetal,
+    roughness: 0.7,
+  });
+  const flowerMats = [
+    new THREE.MeshStandardMaterial({ color: WORLD_COLORS.flower, roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: WORLD_COLORS.flowerAlt, roughness: 0.7 }),
+  ];
 
-  for (let i = 0; i < 48; i++) {
-    const gx = 80 + rand() * (WORLD_WIDTH - 160);
-    const gz = 80 + rand() * (WORLD_HEIGHT - 160);
+  const nearBuilding = (x: number, z: number): boolean =>
+    BUILDINGS.some(
+      (b) => Math.hypot(x - b.center.x, z - b.center.z) < Math.max(b.size.w, b.size.d) * 0.85,
+    );
+
+  // Tree belt around park + clusters near paths
+  for (let i = 0; i < 64; i++) {
+    const gx = 70 + rand() * (WORLD_WIDTH - 140);
+    const gz = 70 + rand() * (WORLD_HEIGHT - 140);
     const distClear = Math.hypot(gx - WORLD_WIDTH / 2, gz - WORLD_HEIGHT / 2);
-    if (distClear < 280) continue;
+    if (distClear < 200) continue;
+    if (nearBuilding(gx, gz)) continue;
 
-    const tree = new THREE.Group();
-    const h = 55 + rand() * 55;
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.5 + rand() * 2, 5 + rand() * 2.5, h * 0.55, 6),
+    const tree = makeTree(
       trunkMat,
-    );
-    trunk.position.y = (h * 0.55) / 2;
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
-    tree.add(trunk);
-
-    const canopy = new THREE.Mesh(
-      new THREE.ConeGeometry(16 + rand() * 12, h * 0.7, 7),
       canopyMats[i % canopyMats.length]!,
+      48 + rand() * 50,
+      rand,
     );
-    canopy.position.y = h * 0.55 + h * 0.18;
-    canopy.castShadow = true;
-    tree.add(canopy);
-
     tree.position.set(gx, 0, gz);
     tree.rotation.y = rand() * Math.PI * 2;
-    scene.add(tree);
-    windTargets.push(canopy);
+    root.add(tree);
+    const canopy = tree.children[1];
+    if (canopy) windTargets.push(canopy);
   }
 
-  for (let i = 0; i < 22; i++) {
-    const rx = 100 + rand() * (WORLD_WIDTH - 200);
-    const rz = 100 + rand() * (WORLD_HEIGHT - 200);
-    if (Math.hypot(rx - WORLD_WIDTH / 2, rz - WORLD_HEIGHT / 2) < 200) continue;
-    const rock = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(8 + rand() * 10, 0),
-      rockMat,
+  // Bushes along plaza rim
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(10 + rand() * 6, 10, 8), bushMat);
+    bush.position.set(
+      WORLD_WIDTH / 2 + Math.cos(a) * 195,
+      8,
+      WORLD_HEIGHT / 2 + Math.sin(a) * 150,
     );
-    rock.position.set(rx, 4 + rand() * 3, rz);
-    rock.rotation.set(rand() * 1.2, rand() * 3, rand() * 1.2);
-    rock.scale.set(1, 0.55 + rand() * 0.4, 1);
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    scene.add(rock);
+    bush.scale.set(1.2, 0.75, 1);
+    bush.castShadow = true;
+    root.add(bush);
   }
 
-  // Low glow markers around clearing for depth
-  const glowMat = new THREE.MeshBasicMaterial({
-    color: WORLD_COLORS.accent,
-    transparent: true,
-    opacity: 0.22,
+  // Flower dots near plaza
+  for (let i = 0; i < 28; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 185 + rand() * 40;
+    const flower = new THREE.Mesh(
+      new THREE.SphereGeometry(2.4, 6, 6),
+      flowerMats[i % flowerMats.length]!,
+    );
+    flower.position.set(
+      WORLD_WIDTH / 2 + Math.cos(a) * r,
+      3,
+      WORLD_HEIGHT / 2 + Math.sin(a) * r * 0.78,
+    );
+    root.add(flower);
+  }
+
+  // Benches facing plaza / paths
+  const benchSpots: Array<{ x: number; z: number; rot: number }> = [
+    { x: 980, z: 740, rot: 0.4 },
+    { x: 1220, z: 740, rot: -0.4 },
+    { x: 980, z: 920, rot: 2.6 },
+    { x: 1220, z: 920, rot: -2.6 },
+    { x: 1100, z: 560, rot: 0 },
+    { x: 860, z: 880, rot: 1.0 },
+    { x: 1340, z: 880, rot: -1.0 },
+  ];
+  for (const spot of benchSpots) {
+    root.add(makeBench(spot.x, spot.z, spot.rot, benchMat, metalMat));
+  }
+}
+
+function makeTree(
+  trunkMat: THREE.Material,
+  canopyMat: THREE.Material,
+  h: number,
+  rand: () => number,
+): THREE.Group {
+  const tree = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.2 + rand() * 1.8, 4.8 + rand() * 2.2, h * 0.5, 7),
+    trunkMat,
+  );
+  trunk.position.y = (h * 0.5) / 2;
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  tree.add(trunk);
+
+  const canopy = new THREE.Mesh(
+    new THREE.SphereGeometry(14 + rand() * 10, 10, 8),
+    canopyMat,
+  );
+  canopy.position.y = h * 0.52 + 8;
+  canopy.scale.set(1.15, 0.9, 1.1);
+  canopy.castShadow = true;
+  tree.add(canopy);
+  return tree;
+}
+
+function makeBench(
+  x: number,
+  z: number,
+  rot: number,
+  wood: THREE.Material,
+  metal: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(28, 2.2, 10), wood);
+  seat.position.y = 9;
+  seat.castShadow = true;
+  g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(28, 10, 1.8), wood);
+  back.position.set(0, 15, -4.2);
+  back.castShadow = true;
+  g.add(back);
+  for (const dx of [-10, 10]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(2, 9, 2), metal);
+    leg.position.set(dx, 4.5, 2);
+    g.add(leg);
+    const leg2 = leg.clone();
+    leg2.position.z = -3;
+    g.add(leg2);
+  }
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  return g;
+}
+
+function buildBuildings(root: THREE.Group): void {
+  for (const b of BUILDINGS) {
+    root.add(makeExteriorBuilding(b));
+  }
+}
+
+function makeExteriorBuilding(b: BuildingDef): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `building-${b.id}`;
+
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: b.exteriorColor,
+    roughness: 0.88,
+    metalness: 0.04,
   });
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const marker = new THREE.Mesh(new THREE.SphereGeometry(3.2, 8, 8), glowMat);
-    marker.position.set(
-      WORLD_WIDTH / 2 + Math.cos(a) * 300,
-      3.5,
-      WORLD_HEIGHT / 2 + Math.sin(a) * 220,
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: b.roofColor,
+    roughness: 0.82,
+  });
+  const doorMat = new THREE.MeshStandardMaterial({
+    color: 0x3a2c22,
+    roughness: 0.7,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xe8dfd0,
+    roughness: 0.75,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x9ec4d8,
+    roughness: 0.35,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.65,
+  });
+
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(b.size.w, b.size.h, b.size.d),
+    wallMat,
+  );
+  body.position.set(b.center.x, b.size.h / 2, b.center.z);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(
+      Math.max(b.size.w, b.size.d) * 0.72,
+      b.size.h * 0.35,
+      4,
+    ),
+    roofMat,
+  );
+  roof.position.set(b.center.x, b.size.h + b.size.h * 0.12, b.center.z);
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  group.add(roof);
+
+  // Door on the clearing-facing side (toward plaza center)
+  const door = new THREE.Mesh(new THREE.BoxGeometry(18, 28, 2.5), doorMat);
+  door.position.set(b.door.x, 14, b.door.z);
+  door.castShadow = true;
+  group.add(door);
+
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(22, 32, 1.5), trimMat);
+  frame.position.set(b.door.x, 16, b.door.z - Math.sign(b.door.z - b.center.z) * 1.2);
+  group.add(frame);
+
+  // Simple windows
+  for (const side of [-1, 1]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(14, 14, 1.5), glassMat);
+    win.position.set(
+      b.center.x + side * (b.size.w * 0.28),
+      b.size.h * 0.45,
+      b.door.z,
     );
-    scene.add(marker);
+    group.add(win);
   }
 
-  return { windTargets };
+  // Floating Korean label plane (sprite-like billboard via canvas texture)
+  const label = makeBuildingLabel(b.nameKo);
+  label.position.set(b.center.x, b.size.h + 28, b.center.z);
+  group.add(label);
+
+  return group;
+}
+
+function makeBuildingLabel(text: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 64);
+  ctx.fillStyle = 'rgba(28, 26, 22, 0.72)';
+  ctx.fillRect(8, 8, 240, 48);
+  ctx.fillStyle = '#efe6d8';
+  ctx.font = '600 28px "Noto Sans KR", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 34);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(70, 18, 1);
+  return sprite;
 }

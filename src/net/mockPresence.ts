@@ -1,13 +1,15 @@
 import { emptyLoadout, type EquippedLoadout } from '../economy/types';
+import { DEFAULT_SCENE, type SceneId } from '../world/scenes';
 import { pickPlayerColor } from './playerColors';
 import {
   normalizeEquipped,
+  normalizeScene,
   type ConnectionMode,
   type PlayerState,
   type PresenceClient,
 } from './types';
 
-const CHANNEL = 'and-world-presence-v2';
+const CHANNEL = 'and-world-presence-v3';
 const TICK_MS = 400;
 const STALE_MS = 8000;
 
@@ -20,6 +22,7 @@ type WireMessage =
       y: number;
       updatedAt: number;
       equipped?: EquippedLoadout;
+      scene?: SceneId;
     }
   | { type: 'leave'; id: string };
 
@@ -45,6 +48,7 @@ export class MockPresence implements PresenceClient {
       updatedAt: Date.now(),
       isSelf: true,
       equipped: emptyLoadout(),
+      scene: DEFAULT_SCENE,
     };
   }
 
@@ -58,6 +62,7 @@ export class MockPresence implements PresenceClient {
       name: this.displayName,
       x: spawn.x,
       y: spawn.y,
+      scene: DEFAULT_SCENE,
       updatedAt: Date.now(),
     };
 
@@ -83,6 +88,7 @@ export class MockPresence implements PresenceClient {
       y,
       updatedAt: this.selfState.updatedAt,
       equipped: this.selfState.equipped,
+      scene: this.selfState.scene,
     });
     this.emit();
   }
@@ -100,6 +106,25 @@ export class MockPresence implements PresenceClient {
       y: this.selfState.y,
       updatedAt: this.selfState.updatedAt,
       equipped: this.selfState.equipped,
+      scene: this.selfState.scene,
+    });
+    this.emit();
+  }
+
+  publishScene(scene: SceneId): void {
+    this.selfState = {
+      ...this.selfState,
+      scene,
+      updatedAt: Date.now(),
+    };
+    this.broadcast({
+      type: 'update',
+      id: this.selfId,
+      x: this.selfState.x,
+      y: this.selfState.y,
+      updatedAt: this.selfState.updatedAt,
+      equipped: this.selfState.equipped,
+      scene: this.selfState.scene,
     });
     this.emit();
   }
@@ -136,6 +161,7 @@ export class MockPresence implements PresenceClient {
         this.peers.set(p.id, {
           ...p,
           equipped: normalizeEquipped(p.equipped),
+          scene: normalizeScene(p.scene),
           isSelf: false,
         });
         this.broadcast({
@@ -156,6 +182,7 @@ export class MockPresence implements PresenceClient {
             equipped: msg.equipped
               ? normalizeEquipped(msg.equipped)
               : existing.equipped,
+            scene: msg.scene ? normalizeScene(msg.scene) : existing.scene,
           });
         }
         break;

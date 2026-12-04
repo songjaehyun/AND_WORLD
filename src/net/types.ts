@@ -1,5 +1,6 @@
 import type { EquippedLoadout } from '../economy/types';
 import { emptyLoadout } from '../economy/types';
+import { DEFAULT_SCENE, normalizeScene, type SceneId } from '../world/scenes';
 
 export type ConnectionMode = 'online' | 'solo';
 
@@ -13,6 +14,11 @@ export interface PlayerState {
   isSelf?: boolean;
   /** Equipped cosmetics — synced so others see the look */
   equipped: EquippedLoadout;
+  /**
+   * Hangout scene: park or a building interior.
+   * Clients only render remotes that share this scene.
+   */
+  scene: SceneId;
 }
 
 export interface PresenceClient {
@@ -21,6 +27,8 @@ export interface PresenceClient {
   connect(displayName: string, spawn: { x: number; y: number }): Promise<void>;
   publishPosition(x: number, y: number): void;
   publishLoadout(equipped: EquippedLoadout): void;
+  /** Publish which scene the local player is in (park / building). */
+  publishScene(scene: SceneId): void;
   subscribe(onChange: (players: PlayerState[]) => void): () => void;
   disconnect(): Promise<void>;
 }
@@ -35,3 +43,6 @@ export function normalizeEquipped(
     shoes: typeof raw.shoes === 'string' ? raw.shoes : null,
   };
 }
+
+export { DEFAULT_SCENE, normalizeScene };
+export type { SceneId };

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <title>AND_WORLD</title>
@@ -17,47 +17,48 @@
       <header id="hud" class="hud" hidden>
         <span class="hud__brand">AND_WORLD</span>
         <span id="hud-status" class="hud__status">—</span>
-        <span id="hud-players" class="hud__players">0 here</span>
+        <span id="hud-players" class="hud__players">0명</span>
+        <span id="hud-scene" class="hud__scene">공원</span>
         <span id="hud-user" class="hud__user"></span>
       </header>
 
       <div id="economy-hud" class="economy-hud" hidden>
-        <span class="economy-hud__coins" title="Coin balance">
-          <span class="economy-hud__label">Coins</span>
+        <span class="economy-hud__coins" title="코인 잔액">
+          <span class="economy-hud__label">코인</span>
           <strong id="coin-balance">0</strong>
         </span>
-        <button id="shop-btn" type="button">Shop</button>
-        <button id="wardrobe-btn" type="button">Wardrobe</button>
+        <button id="shop-btn" type="button">상점</button>
+        <button id="wardrobe-btn" type="button">옷장</button>
       </div>
 
-      <main id="game-container" class="game-container" aria-label="3D hangout world"></main>
+      <main id="game-container" class="game-container" aria-label="3D 행아웃 월드"></main>
       <ul
         id="minimap"
         class="minimap"
         role="img"
-        aria-roledescription="People nearby"
-        aria-label="People in the hangout"
+        aria-roledescription="근처 사람"
+        aria-label="행아웃에 있는 사람들"
       ></ul>
 
-      <aside id="shop-panel" class="side-panel" aria-label="Shop">
+      <aside id="shop-panel" class="side-panel" aria-label="상점">
         <div class="side-panel__head">
-          <h2>Shop</h2>
-          <button id="shop-close" type="button" class="side-panel__close" aria-label="Close shop">Close</button>
+          <h2>상점</h2>
+          <button id="shop-close" type="button" class="side-panel__close" aria-label="상점 닫기">닫기</button>
         </div>
-        <p class="side-panel__lead">Buy procedural cosmetics with coins. Hangout stays behind this panel.</p>
+        <p class="side-panel__lead">코인으로 오리지널 코스메틱을 구매하세요. 뒤에는 행아웃이 그대로 보입니다.</p>
         <div id="shop-list" class="catalog-list"></div>
         <div class="side-panel__foot">
-          <button id="earn-stub-btn" type="button" class="linkish">Earn coins (ads later)</button>
+          <button id="earn-stub-btn" type="button" class="linkish">코인 모으기 (광고는 나중에)</button>
           <p class="panel-status" aria-live="polite"></p>
         </div>
       </aside>
 
-      <aside id="wardrobe-panel" class="side-panel" aria-label="Wardrobe">
+      <aside id="wardrobe-panel" class="side-panel" aria-label="옷장">
         <div class="side-panel__head">
-          <h2>Wardrobe</h2>
-          <button id="wardrobe-close" type="button" class="side-panel__close" aria-label="Close wardrobe">Close</button>
+          <h2>옷장</h2>
+          <button id="wardrobe-close" type="button" class="side-panel__close" aria-label="옷장 닫기">닫기</button>
         </div>
-        <p class="side-panel__lead">Equip one hat, clothes, and shoes. Others see your look.</p>
+        <p class="side-panel__lead">모자·옷·신발을 하나씩 장착하세요. 다른 사람에게도 보입니다.</p>
         <div id="wardrobe-list" class="catalog-list"></div>
         <p class="panel-status" aria-live="polite"></p>
       </aside>
@@ -65,78 +66,78 @@
       <aside id="chat-dock" class="chat-dock" hidden>
         <div id="chat-log" class="chat-log" aria-live="polite"></div>
         <form id="chat-form" class="chat-form" autocomplete="off">
-          <label class="visually-hidden" for="chat-input">Say something nearby</label>
+          <label class="visually-hidden" for="chat-input">근처에서 말하기</label>
           <input
             id="chat-input"
             type="text"
             maxlength="80"
-            placeholder="Say something nearby…"
+            placeholder="근처에서 한마디…"
             enterkeyhint="send"
             lang="ko"
           />
-          <button type="submit">Say</button>
+          <button type="submit">전송</button>
         </form>
         <p id="chat-hint" class="chat-hint"></p>
       </aside>
 
       <div id="join-screen" class="join-screen">
         <div class="join-panel join-panel--auth">
-          <p class="join-kicker">3D hangout</p>
+          <p class="join-kicker">3D 행아웃</p>
           <h1>AND_WORLD</h1>
-          <p class="join-tagline">Walk the clearing. Gather close. Talk nearby.</p>
+          <p class="join-tagline">공원에서 만나고, 건물에 들어가고, 가까이서 이야기해요.</p>
 
-          <div class="auth-tabs" role="tablist" aria-label="Account">
-            <button type="button" class="auth-tab is-active" data-auth-tab="login">Log in</button>
-            <button type="button" class="auth-tab" data-auth-tab="signup">Sign up</button>
-            <button type="button" class="auth-tab auth-tab--admin" data-auth-tab="admin">Admin</button>
+          <div class="auth-tabs" role="tablist" aria-label="계정">
+            <button type="button" class="auth-tab is-active" data-auth-tab="login">로그인</button>
+            <button type="button" class="auth-tab" data-auth-tab="signup">회원가입</button>
+            <button type="button" class="auth-tab auth-tab--admin" data-auth-tab="admin">관리자</button>
           </div>
 
           <p id="auth-error" class="auth-error" hidden></p>
 
           <form id="player-login-form" data-auth-panel="login" class="auth-form" autocomplete="on">
             <label class="name-field">
-              <span>Username</span>
+              <span>아이디</span>
               <input id="login-username" name="username" type="text" maxlength="20" autocomplete="username" required />
             </label>
             <label class="name-field">
-              <span>Password</span>
+              <span>비밀번호</span>
               <input id="login-password" name="password" type="password" maxlength="72" autocomplete="current-password" required />
             </label>
-            <button class="auth-submit" type="submit">Enter hangout</button>
-            <button id="recovery-stub-btn" type="button" class="linkish">Find id / password via email (soon)</button>
+            <button class="auth-submit" type="submit">행아웃 입장</button>
+            <button id="recovery-stub-btn" type="button" class="linkish">이메일로 아이디/비밀번호 찾기 (준비 중)</button>
           </form>
 
           <form id="player-signup-form" data-auth-panel="signup" class="auth-form" hidden autocomplete="on">
             <label class="name-field">
-              <span>Username (login id)</span>
+              <span>아이디 (로그인용)</span>
               <input id="signup-username" name="username" type="text" maxlength="20" autocomplete="username" required />
             </label>
             <label class="name-field">
-              <span>Password</span>
+              <span>비밀번호</span>
               <input id="signup-password" name="password" type="password" maxlength="72" autocomplete="new-password" required />
             </label>
             <label class="name-field">
-              <span>Nickname (shown in world)</span>
+              <span>닉네임 (월드에 표시)</span>
               <input id="signup-nickname" name="nickname" type="text" maxlength="24" autocomplete="nickname" required />
             </label>
             <label class="name-field">
-              <span>Email (for later recovery)</span>
+              <span>이메일 (나중에 찾기용)</span>
               <input id="signup-email" name="email" type="email" maxlength="120" autocomplete="email" required />
             </label>
-            <button class="auth-submit" type="submit">Create account &amp; enter</button>
+            <button class="auth-submit" type="submit">계정 만들고 입장</button>
           </form>
 
           <form id="admin-login-form" data-auth-panel="admin" class="auth-form auth-form--admin" hidden autocomplete="off">
-            <p class="admin-note">Separate admin gate — unlimited coins. Not the player account form.</p>
+            <p class="admin-note">관리자 전용 — 코인 무제한. 일반 계정 폼과 다릅니다.</p>
             <label class="name-field">
-              <span>Admin username</span>
+              <span>관리자 아이디</span>
               <input id="admin-username" name="admin-user" type="text" maxlength="64" autocomplete="off" required />
             </label>
             <label class="name-field">
-              <span>Admin password</span>
+              <span>관리자 비밀번호</span>
               <input id="admin-password" name="admin-pass" type="password" maxlength="128" autocomplete="off" required />
             </label>
-            <button class="auth-submit" type="submit">Admin enter</button>
+            <button class="auth-submit" type="submit">관리자 입장</button>
           </form>
 
           <p id="join-hint" class="join-hint"></p>

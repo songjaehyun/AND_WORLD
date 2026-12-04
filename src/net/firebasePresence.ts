@@ -11,9 +11,11 @@ import {
 import { roomId } from '../config/env';
 import { getFirebaseOrNull } from '../config/firebase';
 import { emptyLoadout, type EquippedLoadout } from '../economy/types';
+import { DEFAULT_SCENE, type SceneId } from '../world/scenes';
 import { pickPlayerColor } from './playerColors';
 import {
   normalizeEquipped,
+  normalizeScene,
   type ConnectionMode,
   type PlayerState,
   type PresenceClient,
@@ -25,6 +27,7 @@ interface DbPlayer {
   y: number;
   color: number;
   equipped?: EquippedLoadout;
+  scene?: string;
   updatedAt?: object | number;
 }
 
@@ -49,6 +52,7 @@ export class FirebasePresence implements PresenceClient {
       updatedAt: Date.now(),
       isSelf: true,
       equipped: emptyLoadout(),
+      scene: DEFAULT_SCENE,
     };
   }
 
@@ -81,6 +85,7 @@ export class FirebasePresence implements PresenceClient {
       name: this.displayName,
       x: spawn.x,
       y: spawn.y,
+      scene: DEFAULT_SCENE,
       updatedAt: Date.now(),
     };
 
@@ -91,6 +96,7 @@ export class FirebasePresence implements PresenceClient {
       y: spawn.y,
       color: this.selfState.color,
       equipped: this.selfState.equipped,
+      scene: this.selfState.scene,
     };
 
     await set(playerRef, { ...payload, updatedAt: serverTimestamp() });
@@ -110,6 +116,7 @@ export class FirebasePresence implements PresenceClient {
             y: row.y,
             color: row.color,
             equipped: normalizeEquipped(row.equipped),
+            scene: normalizeScene(row.scene),
             updatedAt:
               typeof row.updatedAt === 'number' ? row.updatedAt : Date.now(),
             isSelf: id === this.selfId,
@@ -136,7 +143,12 @@ export class FirebasePresence implements PresenceClient {
     if (!fb) return;
 
     const playerRef = ref(fb.db, `rooms/${roomId()}/players/${this.selfId}`);
-    void update(playerRef, { x, y, updatedAt: serverTimestamp() });
+    void update(playerRef, {
+      x,
+      y,
+      scene: this.selfState.scene,
+      updatedAt: serverTimestamp(),
+    });
   }
 
   publishLoadout(equipped: EquippedLoadout): void {
@@ -150,6 +162,22 @@ export class FirebasePresence implements PresenceClient {
     const playerRef = ref(fb.db, `rooms/${roomId()}/players/${this.selfId}`);
     void update(playerRef, {
       equipped: { ...equipped },
+      updatedAt: serverTimestamp(),
+    });
+    this.emit();
+  }
+
+  publishScene(scene: SceneId): void {
+    this.selfState = {
+      ...this.selfState,
+      scene,
+      updatedAt: Date.now(),
+    };
+    const fb = getFirebaseOrNull();
+    if (!fb) return;
+    const playerRef = ref(fb.db, `rooms/${roomId()}/players/${this.selfId}`);
+    void update(playerRef, {
+      scene,
       updatedAt: serverTimestamp(),
     });
     this.emit();

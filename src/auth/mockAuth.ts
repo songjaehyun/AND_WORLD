@@ -73,10 +73,10 @@ export async function mockSignup(input: SignupInput): Promise<AuthResult> {
   const store = readStore();
 
   if (store.byUsername[usernameKey]) {
-    return { ok: false, reason: 'That username is already taken.' };
+    return { ok: false, reason: '이미 사용 중인 아이디입니다.' };
   }
   if (store.byEmail[emailKey]) {
-    return { ok: false, reason: 'That email is already registered.' };
+    return { ok: false, reason: '이미 등록된 이메일입니다.' };
   }
 
   const account: StoredAccount = {
@@ -110,7 +110,7 @@ export async function mockLogin(input: LoginInput): Promise<AuthResult> {
   const store = readStore();
   const account = store.byUsername[normalizeUsername(input.username)];
   if (!account || account.password !== input.password) {
-    return { ok: false, reason: 'Wrong username or password.' };
+    return { ok: false, reason: '아이디 또는 비밀번호가 올바르지 않습니다.' };
   }
 
   const session: AuthSession = {

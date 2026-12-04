@@ -163,6 +163,7 @@ function buildPaths(root: THREE.Group): void {
     { x: 1280, z: 860, w: 42, d: 260, rot: -0.55 }, // SE to cafe
     { x: 920, z: 860, w: 42, d: 260, rot: 0.55 }, // SW to karaoke
     { x: 1100, z: 1100, w: 52, d: 220 }, // south spur
+    { x: 1320, z: 700, w: 40, d: 220, rot: -0.7 }, // NE to saju
     { x: 700, z: 800, w: 36, d: 200, rot: 1.1 },
     { x: 1500, z: 800, w: 36, d: 200, rot: -1.1 },
   ];
@@ -364,6 +365,9 @@ function makeExteriorBuilding(b: BuildingDef): THREE.Group {
     case 'karaoke':
       buildKaraokeExterior(local, b);
       break;
+    case 'saju':
+      buildSajuExterior(local, b);
+      break;
   }
 
   const dx = b.door.x - b.center.x;
@@ -373,7 +377,11 @@ function makeExteriorBuilding(b: BuildingDef): THREE.Group {
   group.add(local);
 
   const label = makeBuildingLabel(b.nameKo, b.id);
-  label.position.set(b.center.x, b.size.h + (b.id === 'karaoke' ? 36 : 30), b.center.z);
+  label.position.set(
+    b.center.x,
+    b.size.h + (b.id === 'karaoke' ? 36 : b.id === 'saju' ? 34 : 30),
+    b.center.z,
+  );
   group.add(label);
 
   return group;
@@ -713,6 +721,102 @@ function buildKaraokeExterior(root: THREE.Group, b: BuildingDef): void {
   }
 }
 
+/** Warm wooden fortune house — lanterns, paper windows, soft eaves. */
+function buildSajuExterior(root: THREE.Group, b: BuildingDef): void {
+  const { w, d, h } = b.size;
+  const plaster = mat(b.exteriorColor, { roughness: 0.9 });
+  const timber = mat(0x4a3224, { roughness: 0.82 });
+  const roof = mat(b.roofColor, { roughness: 0.78 });
+  const paper = mat(0xf2e4c8, {
+    roughness: 0.55,
+    emissive: 0xc9a060,
+    emissiveIntensity: 0.18,
+  });
+  const doorWood = mat(0x2e1c14, { roughness: 0.7 });
+  const brass = mat(0xc4a060, { roughness: 0.45, metalness: 0.35 });
+  const lantern = mat(0xffd090, {
+    roughness: 0.4,
+    emissive: 0xffa040,
+    emissiveIntensity: 0.7,
+  });
+  const stone = mat(0x8a7a68, { roughness: 0.92 });
+  const trim = mat(0xe8d8c0, { roughness: 0.8 });
+  const moss = mat(0x4a6a48, { roughness: 0.9 });
+
+  // Stone plinth
+  box(root, w + 8, 5, d + 8, stone, 0, 2.5, 0);
+
+  // Main body + timber posts
+  box(root, w - 4, h - 8, d - 4, plaster, 0, 5 + (h - 8) / 2, 0);
+  for (const x of [-w * 0.38, -w * 0.12, w * 0.12, w * 0.38]) {
+    box(root, 3.2, h - 6, 3.2, timber, x, 5 + (h - 6) / 2, d * 0.48 - 1, false);
+  }
+  // Side posts
+  for (const z of [-d * 0.25, d * 0.15]) {
+    box(root, 3, h - 10, 3, timber, -w * 0.48, 5 + (h - 10) / 2, z, false);
+    box(root, 3, h - 10, 3, timber, w * 0.48, 5 + (h - 10) / 2, z, false);
+  }
+
+  // Deep eaves / hip roof suggestion
+  box(root, w + 22, 3.5, d + 22, roof, 0, h + 2, 0);
+  box(root, w * 0.7, 4, d * 0.55, roof, 0, h + 10, -2);
+  // Soft ridge curl
+  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, w * 0.55, 8), roof);
+  ridge.rotation.z = Math.PI / 2;
+  ridge.position.set(0, h + 14, -2);
+  ridge.castShadow = true;
+  root.add(ridge);
+
+  // Paper lattice windows
+  for (const x of [-36, 36]) {
+    box(root, 24, 22, 1.6, paper, x, 26, d * 0.5 + 0.4, false);
+    box(root, 26, 1.4, 1.8, timber, x, 26, d * 0.5 + 1, false);
+    box(root, 1.4, 22, 1.8, timber, x, 26, d * 0.5 + 1, false);
+    box(root, 1.4, 22, 1.8, timber, x - 8, 26, d * 0.5 + 1, false);
+    box(root, 1.4, 22, 1.8, timber, x + 8, 26, d * 0.5 + 1, false);
+  }
+
+  // Door
+  box(root, 18, 28, 2.8, doorWood, 0, 19, d * 0.5 + 1);
+  box(root, 22, 32, 1.5, timber, 0, 21, d * 0.5 + 0.2, false);
+  box(root, 1.2, 24, 1.2, brass, 0, 19, d * 0.5 + 2.4, false);
+  // Paper door light
+  box(root, 8, 8, 1.2, paper, 0, 26, d * 0.5 + 2.2, false);
+
+  // Hanging lanterns flanking door
+  for (const x of [-22, 22]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 8, 6), brass);
+    pole.position.set(x, 38, d * 0.5 + 8);
+    root.add(pole);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.5, 10, 10), lantern);
+    shade.position.set(x, 32, d * 0.5 + 8);
+    shade.castShadow = true;
+    root.add(shade);
+  }
+
+  // Board sign
+  box(root, 32, 16, 2.2, timber, w * 0.4, 38, d * 0.5 + 3);
+  const sign = makeCanvasPlane('사주집', '#f7efe0', '#3a2418', 160, 80);
+  sign.position.set(w * 0.4, 38, d * 0.5 + 4.4);
+  sign.scale.set(28, 14, 1);
+  root.add(sign);
+
+  // Planters / moss pots by approach
+  for (const x of [-28, 28]) {
+    box(root, 14, 5, 10, stone, x, 7.5, d * 0.5 + 18);
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), moss);
+    bush.position.set(x, 12, d * 0.5 + 18);
+    root.add(bush);
+  }
+
+  // Steps
+  box(root, 36, 2, 14, stone, 0, 1, d * 0.5 + 12, false);
+  box(root, 30, 2, 10, stone, 0, 3, d * 0.5 + 8, false);
+
+  // Soft porch overhang strip
+  box(root, 50, 2.5, 18, trim, 0, 34, d * 0.5 + 10, false);
+}
+
 function makeCanvasPlane(
   text: string,
   fg: string,
@@ -761,11 +865,13 @@ function makeBuildingLabel(text: string, id: BuildingDef['id']): THREE.Sprite {
       ? 'rgba(72, 58, 42, 0.78)'
       : id === 'cafe'
         ? 'rgba(74, 42, 28, 0.8)'
-        : 'rgba(36, 20, 52, 0.82)';
+        : id === 'saju'
+          ? 'rgba(58, 36, 24, 0.84)'
+          : 'rgba(36, 20, 52, 0.82)';
   ctx.fillStyle = bg;
   roundRect(ctx, 8, 8, 240, 48, 10);
   ctx.fill();
-  ctx.fillStyle = id === 'karaoke' ? '#ffd6ef' : '#efe6d8';
+  ctx.fillStyle = id === 'karaoke' ? '#ffd6ef' : id === 'saju' ? '#f2e4c8' : '#efe6d8';
   ctx.font = '700 28px "Noto Sans KR", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

@@ -18,6 +18,11 @@ import {
   showDoorPrompt,
 } from '../ui/doorPrompt';
 import {
+  hideSajuPanel,
+  isSajuPanelOpen,
+  showSajuPanel,
+} from '../ui/sajuPanel';
+import {
   PLAYER_RADIUS,
   PLAYER_SPEED,
   SPAWN,
@@ -51,6 +56,9 @@ import {
   DEFAULT_SCENE,
   DOOR_TRIGGER_RADIUS,
   EXIT_TRIGGER_RADIUS,
+  isOpenEnterBuilding,
+  SAJU_NPC_TALK_RADIUS,
+  SAJU_NPC_WORLD,
   SCENE_LABELS_KO,
   type BuildingDef,
   type BuildingId,
@@ -381,6 +389,7 @@ export class WorldApp {
       isEconomyPanelOpen() ||
       isWeddingAdminPanelOpen() ||
       isDoorPromptOpen() ||
+      isSajuPanelOpen() ||
       this.doorBusy;
     const axes = readMoveAxes(typing);
     let vx = axes.x;
@@ -497,7 +506,7 @@ export class WorldApp {
   }
 
   private checkDoors(): void {
-    if (isDoorPromptOpen() || this.doorBusy) return;
+    if (isDoorPromptOpen() || isSajuPanelOpen() || this.doorBusy) return;
     if (performance.now() < this.promptCooldownUntil) return;
     if (
       this.chatFocused ||
@@ -542,6 +551,38 @@ export class WorldApp {
       return;
     }
 
+    // Inside saju: approach NPC to open the reading panel (before exit check).
+    if (this.currentScene === 'saju') {
+      const npcDist = Math.hypot(
+        this.localPos.x - SAJU_NPC_WORLD.x,
+        this.localPos.z - SAJU_NPC_WORLD.z,
+      );
+      if (npcDist <= SAJU_NPC_TALK_RADIUS) {
+        const key = 'talk:saju-npc';
+        if (this.lastPromptKey === key) {
+          // Still near NPC — don't fall through to exit while in talk radius.
+          return;
+        }
+        this.lastPromptKey = key;
+        showDoorPrompt({
+          message: '사주 선생님과 이야기하시겠습니까?',
+          onChoose: (choice) => {
+            this.promptCooldownUntil = performance.now() + 600;
+            if (choice === 'yes') {
+              showSajuPanel({
+                onClose: () => {
+                  this.promptCooldownUntil = performance.now() + 700;
+                  // Stay near NPC without instantly re-prompting.
+                  this.lastPromptKey = 'talk:saju-npc';
+                },
+              });
+            }
+          },
+        });
+        return;
+      }
+    }
+
     const b = BUILDINGS.find((x) => x.id === this.currentScene);
     if (!b) return;
     const dist = Math.hypot(
@@ -568,7 +609,7 @@ export class WorldApp {
   }
 
   private beginEnter(b: BuildingDef): void {
-    if (b.id === 'cafe') {
+    if (isOpenEnterBuilding(b.id)) {
       this.enterBuilding(b, null);
       return;
     }
@@ -687,6 +728,9 @@ export class WorldApp {
     } else if (sceneId === 'cafe') {
       this.scene.background = new THREE.Color(0xcbb89a);
       this.scene.fog = new THREE.FogExp2(0xb89a78, 0.0014);
+    } else if (sceneId === 'saju') {
+      this.scene.background = new THREE.Color(0x2a221c);
+      this.scene.fog = new THREE.FogExp2(0x3a2e28, 0.0015);
     } else {
       this.scene.background = new THREE.Color(0x1a1524);
       this.scene.fog = new THREE.FogExp2(0x2a2438, 0.0016);
@@ -760,6 +804,7 @@ export class WorldApp {
     this.unsubFocus?.();
     this.unsubKeys?.();
     hideDoorPrompt();
+    hideSajuPanel();
     this.overlays.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

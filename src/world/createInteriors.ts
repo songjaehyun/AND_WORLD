@@ -20,6 +20,9 @@ export function createInteriors(
       case 'karaoke':
         buildKaraoke(root);
         break;
+      case 'saju':
+        buildSajuHouse(root);
+        break;
     }
     scene.add(root);
     map.set(b.id, root);
@@ -537,4 +540,254 @@ function buildKaraoke(root: THREE.Group): void {
   });
 
   exitDoorMesh(root, -100);
+}
+
+/** Cozy fortune shop — low table, lanterns, shelves, cushions + NPC. */
+function buildSajuHouse(root: THREE.Group): void {
+  roomShell(root, 180, 210, 68, 0x3a2e28, 0x2a221c);
+  floor(root, 170, 200, 0x5a4334);
+
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.82 });
+  const darkWood = new THREE.MeshStandardMaterial({ color: 0x3d2a1c, roughness: 0.78 });
+  const paper = new THREE.MeshStandardMaterial({
+    color: 0xf0e2c8,
+    roughness: 0.9,
+    emissive: 0xc9a878,
+    emissiveIntensity: 0.12,
+  });
+  const cushion = new THREE.MeshStandardMaterial({ color: 0x8a3a3a, roughness: 0.88 });
+  const cushionAlt = new THREE.MeshStandardMaterial({ color: 0x3a5a4a, roughness: 0.88 });
+  const brass = new THREE.MeshStandardMaterial({
+    color: 0xc4a060,
+    roughness: 0.45,
+    metalness: 0.4,
+  });
+  const jar = new THREE.MeshStandardMaterial({ color: 0x6a7a68, roughness: 0.7 });
+  const jarAlt = new THREE.MeshStandardMaterial({ color: 0x8a5a48, roughness: 0.7 });
+  const wax = new THREE.MeshStandardMaterial({ color: 0xfff4e0, roughness: 0.75 });
+  const flame = new THREE.MeshStandardMaterial({
+    color: 0xffcc66,
+    emissive: 0xffaa44,
+    emissiveIntensity: 1.2,
+    roughness: 0.35,
+  });
+  const lanternGlow = new THREE.MeshStandardMaterial({
+    color: 0xffd8a0,
+    emissive: 0xffb060,
+    emissiveIntensity: 0.95,
+    roughness: 0.4,
+  });
+  const curtain = new THREE.MeshStandardMaterial({ color: 0x5a2a2a, roughness: 0.9 });
+  const robe = new THREE.MeshStandardMaterial({ color: 0x4a3048, roughness: 0.78 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe8c4a8, roughness: 0.7 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.85 });
+
+  // Soft amber fill — dimmer than cafe, candle-led
+  const ambient = new THREE.PointLight(0xffc080, 0.55, 280);
+  ambient.position.set(0, 42, 10);
+  root.add(ambient);
+
+  // Side curtains
+  for (const x of [-78, 78]) {
+    const drape = new THREE.Mesh(new THREE.BoxGeometry(6, 58, 90), curtain);
+    drape.position.set(x, 32, 10);
+    root.add(drape);
+  }
+
+  // Back wall shelf
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(100, 4, 14), wood);
+  shelf.position.set(0, 28, 78);
+  shelf.castShadow = true;
+  root.add(shelf);
+  const shelf2 = shelf.clone();
+  shelf2.position.y = 44;
+  root.add(shelf2);
+  for (let i = 0; i < 8; i++) {
+    const j = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2, 3.8, 8 + (i % 3) * 2, 8),
+      i % 2 === 0 ? jar : jarAlt,
+    );
+    j.position.set(-36 + i * 10, 34, 78);
+    root.add(j);
+    const j2 = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.8, 3.2, 6 + (i % 2) * 3, 8),
+      i % 2 === 0 ? jarAlt : jar,
+    );
+    j2.position.set(-36 + i * 10, 50, 78);
+    root.add(j2);
+  }
+
+  // Low reading table (center-forward)
+  const table = new THREE.Mesh(new THREE.BoxGeometry(42, 8, 28), darkWood);
+  table.position.set(0, 6, 40);
+  table.castShadow = true;
+  root.add(table);
+  const cloth = new THREE.Mesh(
+    new THREE.BoxGeometry(44, 1.2, 30),
+    new THREE.MeshStandardMaterial({ color: 0xa85848, roughness: 0.85 }),
+  );
+  cloth.position.set(0, 10.5, 40);
+  root.add(cloth);
+
+  // Scroll / book on table
+  const scroll = new THREE.Mesh(new THREE.BoxGeometry(16, 1.5, 10), paper);
+  scroll.position.set(-6, 12, 40);
+  root.add(scroll);
+  const ink = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.4, 4, 8), brass);
+  ink.position.set(10, 13, 42);
+  root.add(ink);
+
+  // Candles on table
+  for (const x of [-14, 14]) {
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, 7, 6), wax);
+    stick.position.set(x, 14.5, 32);
+    root.add(stick);
+    const f = new THREE.Mesh(new THREE.SphereGeometry(1.6, 6, 6), flame);
+    f.position.set(x, 19, 32);
+    root.add(f);
+    const glow = new THREE.PointLight(0xffb060, 0.45, 70);
+    glow.position.set(x, 20, 32);
+    root.add(glow);
+  }
+
+  // Floor cushions (guest side toward exit / -z)
+  for (const x of [-18, 18]) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(10, 11, 4, 12), cushion);
+    c.position.set(x, 2.5, 12);
+    c.castShadow = true;
+    root.add(c);
+  }
+  // Fortune-teller cushion behind table
+  const hostCushion = new THREE.Mesh(
+    new THREE.CylinderGeometry(11, 12, 4.5, 12),
+    cushionAlt,
+  );
+  hostCushion.position.set(0, 2.8, 58);
+  root.add(hostCushion);
+
+  // Hanging lanterns (flank the room; keep center clear for NPC label)
+  for (const x of [-48, 48]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 14, 5), brass);
+    cord.position.set(x, 58, 8);
+    root.add(cord);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(6, 7, 12, 10), lanternGlow);
+    shade.position.set(x, 48, 8);
+    root.add(shade);
+    const lamp = new THREE.PointLight(0xffc080, 0.5, 100);
+    lamp.position.set(x, 46, 8);
+    root.add(lamp);
+  }
+
+  // Side candle stands
+  for (const x of [-55, 55]) {
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.5, 18, 8), brass);
+    stand.position.set(x, 9, -20);
+    root.add(stand);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.2, 10, 6), wax);
+    stick.position.set(x, 22, -20);
+    root.add(stick);
+    const f = new THREE.Mesh(new THREE.SphereGeometry(2, 6, 6), flame);
+    f.position.set(x, 28, -20);
+    root.add(f);
+    const glow = new THREE.PointLight(0xffa060, 0.4, 80);
+    glow.position.set(x, 28, -20);
+    root.add(glow);
+  }
+
+  // Procedural fortune-teller NPC (behind table, facing entrance)
+  const npc = new THREE.Group();
+  npc.name = 'saju-npc';
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(8, 16, 4, 8), robe);
+  torso.position.y = 24;
+  torso.castShadow = true;
+  npc.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(6.4, 12, 10), skin);
+  head.position.y = 38;
+  head.castShadow = true;
+  npc.add(head);
+  const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(6.6, 10, 8), hair);
+  hairMesh.position.y = 40;
+  hairMesh.scale.set(1.05, 0.85, 1.05);
+  npc.add(hairMesh);
+  // Wide hat brim
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 1.4, 16), darkWood);
+  brim.position.y = 43;
+  npc.add(brim);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(5, 6, 6, 12), darkWood);
+  crown.position.y = 46.5;
+  npc.add(crown);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1510 });
+  const eyeGeo = new THREE.SphereGeometry(0.95, 6, 6);
+  const le = new THREE.Mesh(eyeGeo, eyeMat);
+  le.position.set(-2.3, 38.2, 5.6);
+  const re = new THREE.Mesh(eyeGeo, eyeMat);
+  re.position.set(2.3, 38.2, 5.6);
+  npc.add(le, re);
+  // Arms folded forward
+  const armGeo = new THREE.CapsuleGeometry(2.4, 8, 3, 6);
+  const la = new THREE.Mesh(armGeo, skin);
+  la.position.set(-9, 26, 4);
+  la.rotation.z = 0.4;
+  la.rotation.x = -0.5;
+  const ra = new THREE.Mesh(armGeo, skin);
+  ra.position.set(9, 26, 4);
+  ra.rotation.z = -0.4;
+  ra.rotation.x = -0.5;
+  npc.add(la, ra);
+  // Name plate sprite (raised above hat)
+  const label = makeNpcLabel('사주 선생님');
+  label.position.set(0, 62, 0);
+  npc.add(label);
+
+  npc.position.set(0, 0, 48);
+  npc.rotation.y = Math.PI; // face toward exit / entrance (-Z in world look)
+  // Actually: camera looks +Z into room from exit; NPC should face camera/entrance = face -Z
+  // Default character faces +Z; rotate Y by PI to face -Z
+  root.add(npc);
+
+  exitDoorMesh(root, -100);
+}
+
+function makeNpcLabel(text: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 64);
+  ctx.fillStyle = 'rgba(42, 28, 22, 0.82)';
+  roundRectNpc(ctx, 8, 10, 240, 44, 10);
+  ctx.fill();
+  ctx.fillStyle = '#f0e2c8';
+  ctx.font = '700 26px "Noto Sans KR", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 34);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(48, 12, 1);
+  return sprite;
+}
+
+function roundRectNpc(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
 }

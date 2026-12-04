@@ -1,4 +1,4 @@
-/** Coded private room kinds (cafe stays open-enter). */
+/** Coded private room kinds (cafe / saju stay open-enter). */
 export type CodedRoomKind = 'wedding' | 'karaoke';
 
 export interface CodedRoom {
@@ -54,7 +54,7 @@ export function generateRoomCode(length = 6): string {
   return out;
 }
 
-/** Presence / chat partition key — null for park + open cafe. */
+/** Presence / chat partition key — null for park + open cafe/saju. */
 export function roomKeyFor(
   kind: CodedRoomKind,
   code: string,

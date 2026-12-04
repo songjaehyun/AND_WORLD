@@ -175,7 +175,8 @@ export class FirebasePresence implements PresenceClient {
   }
 
   publishScene(scene: SceneId, roomKey: string | null = null): void {
-    const nextKey = scene === 'park' || scene === 'cafe' ? null : roomKey;
+    const nextKey =
+      scene === 'park' || scene === 'cafe' || scene === 'saju' ? null : roomKey;
     this.selfState = {
       ...this.selfState,
       scene,

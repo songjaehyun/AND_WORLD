@@ -1,6 +1,6 @@
 # AND_WORLD
 
-A browser **3D** hangout world: walk a shared **park** together, enter buildings (결혼식장 · 카페 · 노래방), and chat with whoever is nearby in the same scene. Social-first — gather close, talk, hang out. Buy and equip procedural cosmetics from a shop / wardrobe overlay. Player-facing UI copy is Korean.
+A browser **3D** hangout world: walk a shared **park** together, enter buildings (결혼식장 · 카페 · 노래방 · 사주집), and chat with whoever is nearby in the same scene. Social-first — gather close, talk, hang out. Buy and equip procedural cosmetics from a shop / wardrobe overlay. Player-facing UI copy is Korean.
 
 ## Play here
 
@@ -115,6 +115,7 @@ Korean (and other) input is supported in the chat field. Movement pauses while c
 | 결혼식장 | Admin only (**결혼식 코드** panel) | 5 | 1 hour | Door → 예 → enter valid code |
 | 노래방 | Any player at the door | 6 | 30 minutes | Door → 예 → join code **or** 새 방 만들기 |
 | 카페 | — | — | — | Open enter (예/아니오 only) |
+| 사주집 | — | — | — | Open enter (예/아니오 only); talk to NPC for a fun client-side saju reading |
 
 Presence uses `scene` + `roomKey` (`wedding:CODE` / `karaoke:CODE`) so different codes are separate hangouts. Expired rooms are pruned on list/join (Firebase RTDB + mock `localStorage`).
 
@@ -224,7 +225,7 @@ Note: unlimited admin coins are enforced in the client when `admins/{uid}` is tr
 
 ### Scenes (multiplayer)
 
-Presence field `scene` is one of: `park` | `wedding` | `cafe` | `karaoke`. Coded buildings also set `roomKey` (`wedding:ABCD12` / `karaoke:…`); park and cafe use `roomKey: null`.
+Presence field `scene` is one of: `park` | `wedding` | `cafe` | `karaoke` | `saju`. Coded buildings also set `roomKey` (`wedding:ABCD12` / `karaoke:…`); park, cafe, and saju use `roomKey: null`.
 
 - Local enter/exit always works (door confirm → optional code → load interior / return to park).
 - Clients only **render remotes that share the local `scene` + `roomKey`**, and proximity chat matches the same partition.

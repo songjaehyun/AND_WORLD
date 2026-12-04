@@ -31,6 +31,8 @@ Do **not** commit `.env`. Add these repository secrets (**Settings → Secrets a
 
 Do **not** put a real admin password into Pages-bound `VITE_*` secrets for production. Use Firebase Email/Password for the admin user and RTDB `admins/{uid}: true`. A client-only shared password on public Pages is weak.
 
+**Redeploy after changing secrets:** Vite bakes `VITE_*` values into the JS at build time. After adding or editing Actions secrets, re-run **Deploy GitHub Pages** (`workflow_dispatch` or push to `main`). Until that build finishes, Pages may still run an older bundle without `VITE_ADMIN_EMAIL` / username.
+
 Also in Firebase Console → Authentication → Settings → **Authorized domains**, add `songjaehyun.github.io`.
 
 ## Quick start (local / two tabs)
@@ -59,6 +61,25 @@ Open the URL Vite prints (usually `http://localhost:5173`).
 5. **Mock path (no Firebase):** set `VITE_ADMIN_PASSWORD` in `.env` for local testing only.
 
 Production should rely on Firebase Auth + authorized domains + RTDB rules so only admin UIDs get unlimited economy writes. Client-side password checks alone are not enough on public Pages.
+
+#### End-to-end admin login test (Firebase / Pages)
+
+1. In Firebase Console → Authentication, create (or confirm) an Email/Password user. Note its **uid** and email.
+2. Set repository Actions secrets `VITE_ADMIN_EMAIL` = that email and optional `VITE_ADMIN_USERNAME` (default `kohom0`). Do **not** add an admin password secret for Pages.
+3. In RTDB, set `admins/{uid}` = `true` for that user’s uid (seed outside the repo).
+4. Publish starter rules from `database.rules.json` (or the JSON below) so authenticated users can **read their own** `admins/{uid}` node. Locked-down rules that deny this read show **RTDB permission denied** on the Admin tab.
+5. Re-run **Deploy GitHub Pages**, wait for success, hard-refresh the site.
+6. Confirm the footer/hint shows Firebase detected.
+7. Admin tab → username `kohom0` (or your `VITE_ADMIN_USERNAME`) → Firebase password for that email → Enter.
+8. Expect HUD coins `∞` and shop purchases without balance errors.
+9. Negative checks (safe messages, no password in console logs):
+   - Wrong password → **Invalid admin credentials.**
+   - Correct password but missing / non-`true` `admins/{uid}` → not in RTDB admins/{uid}.
+   - Rules denying `admins/$uid` read for `auth.uid === $uid` → **RTDB permission denied**.
+   - Host missing from Authorized domains → **Unauthorized domain**.
+   - Missing bake of `VITE_ADMIN_EMAIL` → message to set `VITE_ADMIN_EMAIL` (redeploy after secret).
+
+**Production triage (Pages):** Inspect the deployed `/AND_WORLD/assets/index-*.js` for baked `VITE_ADMIN_EMAIL` / `VITE_ADMIN_USERNAME`. If they already match the Firebase Email/Password admin and Auth authorized domains include `songjaehyun.github.io`, a generic failure was previously hiding either a wrong password or an RTDB rules block on `admins/{uid}` reads — this build surfaces those reasons on the Admin tab.
 
 ### Stubbed (not in this release)
 
@@ -94,7 +115,20 @@ Korean (and other) input is supported in the chat field. Movement pauses while c
 4. Create a **Realtime Database**.
 5. Copy `.env.example` → `.env` and fill (including admin placeholders — never real secrets in git).
 6. **Seed an admin user outside the repo:** create the Email/Password user in Console, copy its uid, set `admins/{uid}: true` in RTDB. Set `VITE_ADMIN_EMAIL` to that user’s email and `VITE_ADMIN_USERNAME=kohom0` (or your chosen login id).
-7. Suggested **Realtime Database rules** (tighten before production):
+7. Publish **Realtime Database rules**. Starter file in-repo: [`database.rules.json`](./database.rules.json) (no secrets). Paste into Console → Realtime Database → Rules, or deploy with the Firebase CLI. The important admin gate:
+
+```json
+"admins": {
+  "$uid": {
+    ".read": "auth != null && auth.uid === $uid",
+    ".write": false
+  }
+}
+```
+
+If `.read` is denied for the signed-in uid, admin login authenticates then fails with **RTDB permission denied reading admins/{uid}**. Seed `admins/{uid}: true` in the Data tab; keep `.write: false` so clients cannot self-promote.
+
+Full starter (same as `database.rules.json`):
 
 ```json
 {

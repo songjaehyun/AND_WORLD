@@ -14,6 +14,7 @@ import {
   firebaseSignOut,
   firebaseSignup,
 } from './firebaseAuth';
+import { mapAdminLoginFailure } from './mapAdminLoginFailure';
 import {
   clearMockSession,
   mockAdminSession,
@@ -67,7 +68,8 @@ export async function attemptAdminLogin(
       const result = await firebaseAdminLogin(resolved.email, password);
       if (!result.ok) {
         recordAdminFail();
-        return { ok: false, reason: 'Admin login failed.' };
+        // Pass through Auth / RTDB reasons (already sanitized).
+        return { ok: false, reason: result.reason };
       }
       clearAdminLock();
       return result;
@@ -81,13 +83,13 @@ export async function attemptAdminLogin(
     const session = await mockAdminSession(resolved.email, password);
     if (!session) {
       recordAdminFail();
-      return { ok: false, reason: 'Admin login failed.' };
+      return { ok: false, reason: 'Invalid admin credentials.' };
     }
     clearAdminLock();
     return { ok: true, session };
-  } catch {
+  } catch (err) {
     recordAdminFail();
-    return { ok: false, reason: 'Admin login failed.' };
+    return { ok: false, reason: mapAdminLoginFailure(err) };
   }
 }
 

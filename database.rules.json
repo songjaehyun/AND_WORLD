@@ -1,0 +1,43 @@
+{
+  "rules": {
+    "usernames": {
+      "$name": {
+        ".read": true,
+        ".write": "!data.exists() && auth != null && newData.child('uid').val() === auth.uid"
+      }
+    },
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "profile": {
+          ".write": "auth != null && auth.uid === $uid"
+        },
+        "economy": {
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
+    "rooms": {
+      "$roomId": {
+        "players": {
+          "$uid": {
+            ".read": "auth != null",
+            ".write": "auth != null && $uid === auth.uid"
+          }
+        },
+        "messages": {
+          ".read": "auth != null",
+          "$msgId": {
+            ".write": "auth != null && ((!data.exists() && newData.child('senderId').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 80) || (data.exists() && (data.child('senderId').val() === auth.uid || data.child('expiresAt').val() < now)))"
+          }
+        }
+      }
+    }
+  }
+}

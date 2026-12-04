@@ -46,7 +46,8 @@ export function resolveAdminIdentity(
     return { ok: true, email: raw };
   }
 
-  return { ok: false, reason: 'Admin login failed.' };
+  // Unknown username / email — do not reveal which admin ids exist.
+  return { ok: false, reason: 'Invalid admin credentials.' };
 }
 
 /** Client-side lockout messaging (weak alone — production must use Firebase + RTDB rules). */
@@ -127,7 +128,7 @@ export function verifyMockAdminCredentials(
     id === `${expectedUser}@admin.local`;
 
   if (!idOk || password !== expectedPass) {
-    return { ok: false, reason: 'Admin login failed.' };
+    return { ok: false, reason: 'Invalid admin credentials.' };
   }
 
   sessionStorage.setItem('and-world-mock-admin', '1');

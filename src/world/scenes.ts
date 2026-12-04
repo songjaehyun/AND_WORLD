@@ -1,5 +1,5 @@
 /** Presence / local hangout scene ids — keep English in code. */
-export type SceneId = 'park' | 'wedding' | 'cafe' | 'karaoke';
+export type SceneId = 'park' | 'wedding' | 'cafe' | 'karaoke' | 'saju';
 
 export const DEFAULT_SCENE: SceneId = 'park';
 
@@ -8,9 +8,19 @@ export const SCENE_LABELS_KO: Record<SceneId, string> = {
   wedding: '결혼식장',
   cafe: '카페',
   karaoke: '노래방',
+  saju: '사주집',
 };
 
 export type BuildingId = Exclude<SceneId, 'park'>;
+
+/** Open hangouts — no coded rooms (presence roomKey stays null). */
+export function isOpenEnterBuilding(id: BuildingId): boolean {
+  return id === 'cafe' || id === 'saju';
+}
+
+export function isOpenEnterScene(scene: SceneId): boolean {
+  return scene === 'park' || isOpenEnterBuilding(scene as BuildingId);
+}
 
 export interface BuildingDef {
   id: BuildingId;
@@ -34,6 +44,17 @@ export interface BuildingDef {
 
 export const DOOR_TRIGGER_RADIUS = 38;
 export const EXIT_TRIGGER_RADIUS = 36;
+/** Approach radius to talk to the saju NPC. */
+export const SAJU_NPC_TALK_RADIUS = 42;
+
+/**
+ * Fortune-teller seat in world space (interiorOrigin + local offset).
+ * Local: slightly behind the low table, facing the entrance (-Z).
+ */
+export const SAJU_NPC_WORLD = {
+  x: 7000,
+  z: 4100 + 48,
+};
 
 /** Far offsets so interiors never overlap the park mesh even if both visible briefly. */
 export const BUILDINGS: BuildingDef[] = [
@@ -76,6 +97,20 @@ export const BUILDINGS: BuildingDef[] = [
     exteriorColor: 0x2f2740,
     roofColor: 0x1a1524,
   },
+  {
+    id: 'saju',
+    nameKo: '사주집',
+    // NE of plaza — door on +Z (south) so park camera reads the front like cafe/wedding.
+    center: { x: 1520, z: 520 },
+    size: { w: 112, d: 96, h: 56 },
+    door: { x: 1520, z: 580 },
+    interiorSpawn: { x: 7000, z: 4080 },
+    exitDoor: { x: 7000, z: 4000 },
+    exitSpawn: { x: 1520, z: 660 },
+    interiorOrigin: { x: 7000, z: 4100 },
+    exteriorColor: 0xb8895c,
+    roofColor: 0x3a2a1c,
+  },
 ];
 
 export function isSceneId(value: unknown): value is SceneId {
@@ -83,7 +118,8 @@ export function isSceneId(value: unknown): value is SceneId {
     value === 'park' ||
     value === 'wedding' ||
     value === 'cafe' ||
-    value === 'karaoke'
+    value === 'karaoke' ||
+    value === 'saju'
   );
 }
 

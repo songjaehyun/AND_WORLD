@@ -59,6 +59,7 @@ export function wireChatDock(send: SendHandler): void {
     if (document.querySelector('#join-screen:not(.is-hidden)')) return;
     if (document.querySelector('.side-panel.is-open')) return;
     if (document.querySelector('#door-prompt.is-visible')) return;
+    if (document.querySelector('#saju-panel.is-visible')) return;
     ev.preventDefault();
     input.focus();
   });

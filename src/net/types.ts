@@ -22,7 +22,7 @@ export interface PlayerState {
   scene: SceneId;
   /**
    * Coded room partition (`wedding:CODE` / `karaoke:CODE`).
-   * null for park and open cafe.
+   * null for park and open hangouts (cafe, saju).
    */
   roomKey: string | null;
 }

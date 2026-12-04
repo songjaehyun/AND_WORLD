@@ -27,7 +27,7 @@ export function resolveAdminIdentity(
         return {
           ok: false,
           reason:
-            'Set VITE_ADMIN_EMAIL to the Firebase admin account email (password only in secrets / local .env).',
+            'Firebase 관리자 계정 이메일로 VITE_ADMIN_EMAIL을 설정하세요 (비밀번호는 secrets / 로컬 .env만).',
         };
       }
       return { ok: true, email: configuredEmail };
@@ -47,7 +47,7 @@ export function resolveAdminIdentity(
   }
 
   // Unknown username / email — do not reveal which admin ids exist.
-  return { ok: false, reason: 'Invalid admin credentials.' };
+  return { ok: false, reason: '관리자 자격 증명이 올바르지 않습니다.' };
 }
 
 /** Client-side lockout messaging (weak alone — production must use Firebase + RTDB rules). */
@@ -55,7 +55,7 @@ export function adminLockMessage(): string | null {
   const lock = readLock();
   if (lock.lockedUntil && Date.now() < lock.lockedUntil) {
     const mins = Math.ceil((lock.lockedUntil - Date.now()) / 60000);
-    return `Admin login locked. Try again in ~${mins} min.`;
+    return `관리자 로그인이 잠겼습니다. 약 ${mins}분 후 다시 시도하세요.`;
   }
   return null;
 }
@@ -117,7 +117,7 @@ export function verifyMockAdminCredentials(
     return {
       ok: false,
       reason:
-        'Set VITE_ADMIN_PASSWORD in local .env for mock admin (never commit). Prefer Firebase admin + RTDB admins/{uid} for production.',
+        '로컬 .env에 VITE_ADMIN_PASSWORD를 설정하세요 (커밋 금지). 운영은 Firebase 관리자 + RTDB admins/{uid}를 권장합니다.',
     };
   }
 
@@ -128,7 +128,7 @@ export function verifyMockAdminCredentials(
     id === `${expectedUser}@admin.local`;
 
   if (!idOk || password !== expectedPass) {
-    return { ok: false, reason: 'Invalid admin credentials.' };
+    return { ok: false, reason: '관리자 자격 증명이 올바르지 않습니다.' };
   }
 
   sessionStorage.setItem('and-world-mock-admin', '1');

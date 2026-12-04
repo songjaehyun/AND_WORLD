@@ -69,7 +69,7 @@ function setHudUser(session: AuthSession): void {
   if (!el) return;
   el.textContent =
     session.kind === 'admin'
-      ? `admin · ${session.nickname}`
+      ? `관리자 · ${session.nickname}`
       : session.nickname;
 }
 

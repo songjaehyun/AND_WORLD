@@ -35,7 +35,7 @@ type ProfileRow = {
  */
 export async function firebaseSignup(input: SignupInput): Promise<AuthResult> {
   const fb = getFirebaseOrNull();
-  if (!fb) return { ok: false, reason: 'Firebase is not configured.' };
+  if (!fb) return { ok: false, reason: 'Firebase가 설정되지 않았습니다.' };
 
   const error = validateSignup(input);
   if (error) return { ok: false, reason: error };
@@ -48,7 +48,7 @@ export async function firebaseSignup(input: SignupInput): Promise<AuthResult> {
   const indexRef = ref(fb.db, `usernames/${usernameKey}`);
   const existing = await get(indexRef);
   if (existing.exists()) {
-    return { ok: false, reason: 'That username is already taken.' };
+    return { ok: false, reason: '이미 사용 중인 아이디입니다.' };
   }
 
   try {
@@ -80,14 +80,14 @@ export async function firebaseSignup(input: SignupInput): Promise<AuthResult> {
     return { ok: true, session };
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : 'Signup failed.';
+      err instanceof Error ? err.message : '회원가입에 실패했습니다.';
     return { ok: false, reason: message };
   }
 }
 
 export async function firebaseLogin(input: LoginInput): Promise<AuthResult> {
   const fb = getFirebaseOrNull();
-  if (!fb) return { ok: false, reason: 'Firebase is not configured.' };
+  if (!fb) return { ok: false, reason: 'Firebase가 설정되지 않았습니다.' };
 
   const error = validateLogin(input);
   if (error) return { ok: false, reason: error };
@@ -97,7 +97,7 @@ export async function firebaseLogin(input: LoginInput): Promise<AuthResult> {
     const indexSnap = await get(ref(fb.db, `usernames/${usernameKey}`));
     const index = indexSnap.val() as UsernameIndex | null;
     if (!index?.email) {
-      return { ok: false, reason: 'Wrong username or password.' };
+      return { ok: false, reason: '아이디 또는 비밀번호가 올바르지 않습니다.' };
     }
 
     const cred = await signInWithEmailAndPassword(
@@ -120,10 +120,10 @@ export async function firebaseLogin(input: LoginInput): Promise<AuthResult> {
     return { ok: true, session };
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : 'Login failed.';
+      err instanceof Error ? err.message : '로그인에 실패했습니다.';
     // Avoid leaking whether username exists beyond the lookup miss above.
     if (/auth\/invalid-credential|auth\/wrong-password|auth\/user-not-found/i.test(message)) {
-      return { ok: false, reason: 'Wrong username or password.' };
+      return { ok: false, reason: '아이디 또는 비밀번호가 올바르지 않습니다.' };
     }
     return { ok: false, reason: message };
   }
@@ -134,7 +134,7 @@ export async function firebaseAdminLogin(
   password: string,
 ): Promise<AuthResult> {
   const fb = getFirebaseOrNull();
-  if (!fb) return { ok: false, reason: 'Firebase is not configured.' };
+  if (!fb) return { ok: false, reason: 'Firebase가 설정되지 않았습니다.' };
 
   try {
     const cred = await signInWithEmailAndPassword(
@@ -148,7 +148,7 @@ export async function firebaseAdminLogin(
       return {
         ok: false,
         reason:
-          'Signed in, but this account is not in RTDB admins/{uid} (expected true).',
+          '로그인은 됐지만 RTDB admins/{uid}에 없는 계정입니다 (true 필요).',
       };
     }
     return {

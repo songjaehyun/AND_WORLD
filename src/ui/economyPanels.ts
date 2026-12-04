@@ -127,10 +127,12 @@ function renderShop(state: EconomySnapshot): void {
       const action = document.createElement('button');
       action.type = 'button';
       if (owned) {
-        action.textContent = 'Owned';
+        action.textContent = '보유 중';
         action.disabled = true;
       } else {
-        action.textContent = state.isAdmin ? `Get · ${item.price}` : `${item.price} coins`;
+        action.textContent = state.isAdmin
+          ? `받기 · ${item.price}`
+          : `${item.price} 코인`;
         action.addEventListener('click', () => void onBuy(item.id));
       }
 
@@ -155,7 +157,7 @@ function renderWardrobe(state: EconomySnapshot): void {
     unequip.type = 'button';
     unequip.className = 'catalog-unequip';
     unequip.textContent =
-      state.equipped[slot] === null ? 'None equipped' : 'Unequip';
+      state.equipped[slot] === null ? '장착 없음' : '장착 해제';
     unequip.disabled = state.equipped[slot] === null;
     unequip.addEventListener('click', () => void onEquip(null, slot));
     list.appendChild(unequip);
@@ -167,7 +169,7 @@ function renderWardrobe(state: EconomySnapshot): void {
     if (ownedItems.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'panel-empty';
-      empty.textContent = 'No items yet — visit the shop.';
+      empty.textContent = '아직 아이템이 없습니다 — 상점을 둘러보세요.';
       list.appendChild(empty);
       continue;
     }
@@ -192,10 +194,10 @@ function renderWardrobe(state: EconomySnapshot): void {
       const action = document.createElement('button');
       action.type = 'button';
       if (state.equipped[slot] === item.id) {
-        action.textContent = 'Equipped';
+        action.textContent = '장착됨';
         action.disabled = true;
       } else {
-        action.textContent = 'Equip';
+        action.textContent = '장착';
         action.addEventListener('click', () => void onEquip(item.id, slot));
       }
 
@@ -211,14 +213,14 @@ async function onBuy(itemId: string): Promise<void> {
   if (!result.ok) {
     const msg =
       result.reason === 'already_owned'
-        ? 'Already owned.'
+        ? '이미 보유한 아이템입니다.'
         : result.reason === 'not_enough_coins'
-          ? 'Not enough coins.'
-          : 'Cannot buy that item.';
+          ? '코인이 부족합니다.'
+          : '구매할 수 없습니다.';
     setStatus(msg);
     return;
   }
-  setStatus('Purchased!');
+  setStatus('구매 완료!');
 }
 
 async function onEquip(
@@ -228,11 +230,11 @@ async function onEquip(
   if (!economy) return;
   const result = await economy.equip(itemId, slot);
   if (!result.ok) {
-    setStatus('Cannot equip that item.');
+    setStatus('장착할 수 없습니다.');
     return;
   }
   onEquipApplied?.(result.state);
-  setStatus(itemId ? 'Equipped.' : 'Unequipped.');
+  setStatus(itemId ? '장착했습니다.' : '장착을 해제했습니다.');
 }
 
 async function onEarnStub(): Promise<void> {
@@ -242,7 +244,7 @@ async function onEarnStub(): Promise<void> {
     setStatus(result.reason);
     return;
   }
-  setStatus('Earn stub complete.');
+  setStatus('적립 스텁 완료.');
 }
 
 function setStatus(text: string): void {

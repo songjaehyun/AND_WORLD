@@ -34,7 +34,7 @@ export function wireChatDock(send: SendHandler): void {
 
   input.maxLength = CHAT_MAX_LEN;
   if (hint) {
-    hint.textContent = `Nearby within ~${CHAT_PROXIMITY_RADIUS}px · Enter to talk · Esc to move`;
+    hint.textContent = `약 ${CHAT_PROXIMITY_RADIUS} 이내 · Enter로 말하기 · Esc로 이동`;
   }
 
   input.addEventListener('focus', () => emitFocus(true));
@@ -58,6 +58,7 @@ export function wireChatDock(send: SendHandler): void {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
     if (document.querySelector('#join-screen:not(.is-hidden)')) return;
     if (document.querySelector('.side-panel.is-open')) return;
+    if (document.querySelector('#door-prompt.is-visible')) return;
     ev.preventDefault();
     input.focus();
   });

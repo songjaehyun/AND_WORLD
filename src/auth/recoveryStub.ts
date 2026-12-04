@@ -20,6 +20,6 @@ export async function requestAccountRecoveryStub(_opts: {
     ok: false,
     stubbed: true,
     reason:
-      'Email recovery codes are not sent yet. Your email is saved on the account for a future “find id / reset password” flow.',
+      '이메일 인증 코드 찾기는 아직 준비 중입니다. 계정에 저장된 이메일은 이후 아이디/비밀번호 찾기에 쓰입니다.',
   };
 }

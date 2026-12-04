@@ -76,10 +76,10 @@ function setJoinHint(): void {
   if (!hint) return;
   if (isFirebaseConfigured()) {
     hint.textContent =
-      'Firebase detected — create an account or log in. Admin uses a separate gate.';
+      'Firebase 연결됨 — 계정을 만들거나 로그인하세요. 관리자는 별도 탭입니다.';
   } else {
     hint.textContent =
-      'Local accounts (this browser). Add Firebase .env for shared online multiplayer + real admin Auth.';
+      '로컬 계정(이 브라우저). 공유 멀티플레이어·실제 관리자 Auth는 Firebase .env를 추가하세요.';
   }
 }
 
@@ -170,7 +170,7 @@ async function submitRecovery(): Promise<void> {
     document.querySelector<HTMLInputElement>('#signup-email')?.value ?? '';
   const target = username.trim() || email.trim();
   if (!target) {
-    setAuthError('Enter your username (or email on signup) first.');
+    setAuthError('먼저 아이디(또는 회원가입 탭의 이메일)를 입력하세요.');
     return;
   }
   const result = await requestRecovery(target);

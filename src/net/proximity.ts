@@ -27,7 +27,7 @@ export function isWithinProximity(
 
 /**
  * Own messages always pass. Others only when the speaker (or speech origin)
- * is inside the hangout radius of the listener.
+ * is inside the hangout radius of the listener and in the same scene.
  */
 export function filterNearbyChat(
   messages: ChatMessage[],
@@ -37,10 +37,13 @@ export function filterNearbyChat(
   now = Date.now(),
 ): ChatMessage[] {
   const byId = new Map(players.map((p) => [p.id, p]));
+  const selfScene = byId.get(selfId)?.scene ?? 'park';
   return messages.filter((msg) => {
     if (!isChatAlive(msg, now)) return false;
     if (msg.senderId === selfId) return true;
     if (!listener) return false;
+    const speaker = byId.get(msg.senderId);
+    if (speaker && speaker.scene !== selfScene) return false;
     return isWithinProximity(listener, speakerPoint(msg, byId));
   });
 }

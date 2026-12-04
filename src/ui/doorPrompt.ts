@@ -121,7 +121,8 @@ export function showDoorPrompt(opts: PromptOpts): void {
   codeActive = null;
   const msg = el.querySelector<HTMLElement>('#door-prompt-msg');
   if (msg) msg.textContent = opts.message;
-  el.querySelector('#door-prompt-confirm')?.removeAttribute('hidden');
+  const confirm = el.querySelector<HTMLElement>('#door-prompt-confirm');
+  if (confirm) confirm.hidden = false;
   const code = el.querySelector<HTMLElement>('#door-prompt-code');
   if (code) code.hidden = true;
   clearCodeError();
@@ -136,7 +137,8 @@ export function showCodeEntryPrompt(opts: CodeEntryOpts): void {
   codeActive = opts;
   const msg = el.querySelector<HTMLElement>('#door-prompt-msg');
   if (msg) msg.textContent = opts.title;
-  el.querySelector('#door-prompt-confirm')?.setAttribute('hidden', '');
+  const confirm = el.querySelector<HTMLElement>('#door-prompt-confirm');
+  if (confirm) confirm.hidden = true;
   const code = el.querySelector<HTMLElement>('#door-prompt-code');
   if (code) code.hidden = false;
   const createBtn = el.querySelector<HTMLButtonElement>(

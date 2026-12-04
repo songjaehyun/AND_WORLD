@@ -18,6 +18,9 @@ export function bootWorld(
   }
   app = new WorldApp(container, presence, chat, displayName, { codedRooms });
   app.start();
+  if (import.meta.env.DEV) {
+    (window as unknown as { __awWorld?: WorldApp }).__awWorld = app;
+  }
   return app;
 }
 

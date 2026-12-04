@@ -830,6 +830,11 @@ body {
   justify-content: center;
 }
 
+.door-prompt__actions[hidden],
+.door-prompt__code[hidden] {
+  display: none !important;
+}
+
 .door-prompt__actions button {
   min-width: 5.5rem;
   padding: 0.55rem 1rem;

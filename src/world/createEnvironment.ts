@@ -559,12 +559,13 @@ function buildCafeExterior(root: THREE.Group, b: BuildingDef): void {
   // Door light
   box(root, 8, 6, 1.2, glass, 0, 28, d * 0.5 + 2.2, false);
 
-  // Striped awning over entrance
-  const awningZ = d * 0.5 + 14;
-  for (let i = 0; i < 8; i++) {
+  // Striped awning over entrance (wide + thick so it reads from the plaza)
+  const awningZ = d * 0.5 + 16;
+  for (let i = 0; i < 9; i++) {
     const stripe = i % 2 === 0 ? stripeA : stripeB;
-    box(root, 7, 1.8, 22, stripe, -24.5 + i * 7, 34, awningZ, false);
+    box(root, 8, 2.4, 28, stripe, -32 + i * 8, 36, awningZ, false);
   }
+  box(root, 74, 2, 4, wood, 0, 37.2, awningZ - 12, false);
   // Awning poles
   for (const x of [-26, 26]) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 34, 6), wood);
@@ -634,24 +635,42 @@ function buildKaraokeExterior(root: THREE.Group, b: BuildingDef): void {
   const doorMat = mat(0x1a1228, { roughness: 0.55, metalness: 0.1 });
   const trim = mat(0xe8dff5, { roughness: 0.55 });
 
-  // Stepped modern massing (not one cube)
-  box(root, w, h * 0.78, d, body, 0, (h * 0.78) / 2, 0);
-  box(root, w * 0.62, h * 0.35, d * 0.7, accent, 8, h * 0.78 + (h * 0.35) / 2, -6);
-  box(root, w + 8, 4, d + 8, roof, 0, h * 0.78 + 2, 0);
+  // Stepped nightclub massing + rounded corner towers (break the cube)
+  box(root, w * 0.82, h * 0.72, d * 0.9, body, 6, (h * 0.72) / 2, -2);
+  box(root, w * 0.55, h * 0.42, d * 0.55, accent, -18, h * 0.72 + (h * 0.42) / 2, -8);
+  const towerL = new THREE.Mesh(
+    new THREE.CylinderGeometry(14, 16, h * 0.95, 10),
+    body,
+  );
+  towerL.position.set(-w * 0.38, (h * 0.95) / 2, d * 0.12);
+  towerL.castShadow = true;
+  root.add(towerL);
+  const towerR = new THREE.Mesh(
+    new THREE.CylinderGeometry(12, 14, h * 0.8, 10),
+    accent,
+  );
+  towerR.position.set(w * 0.4, (h * 0.8) / 2, -d * 0.05);
+  towerR.castShadow = true;
+  root.add(towerR);
+  box(root, w + 10, 5, d + 10, roof, 0, h * 0.72 + 2, 0);
+  box(root, w - 8, 12, 4, accent, 0, h * 0.55, d * 0.5 - 1, false);
 
-  // Parapet fins
-  for (const x of [-w * 0.4, -w * 0.15, w * 0.15, w * 0.4]) {
-    box(root, 4, 12, 4, neonCyan, x, h * 0.78 + 8, d * 0.35, false);
+  // Parapet fins / antenna lights
+  for (const x of [-w * 0.25, 0, w * 0.28]) {
+    box(root, 5, 16, 5, neonCyan, x, h * 0.72 + 12, d * 0.2, false);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 8), neonPink);
+    tip.position.set(x, h * 0.72 + 22, d * 0.2);
+    root.add(tip);
   }
 
   // Marquee canopy over door
-  box(root, 48, 3, 22, trim, 0, 34, d * 0.5 + 10);
-  for (let i = 0; i < 7; i++) {
+  box(root, 56, 4, 26, trim, 0, 36, d * 0.5 + 12);
+  for (let i = 0; i < 9; i++) {
     const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(1.6, 8, 8),
+      new THREE.SphereGeometry(2.1, 8, 8),
       i % 2 === 0 ? neonPink : neonAmber,
     );
-    bulb.position.set(-18 + i * 6, 32.5, d * 0.5 + 20);
+    bulb.position.set(-24 + i * 6, 34, d * 0.5 + 24);
     root.add(bulb);
   }
 

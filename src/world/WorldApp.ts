@@ -225,6 +225,15 @@ export class WorldApp {
     this.presence.publishLoadout(equipped);
   }
 
+  /** Test helper: move local avatar on the park plane. */
+  debugSetParkPos(x: number, z: number): void {
+    if (this.currentScene !== DEFAULT_SCENE) return;
+    this.localPos = { x, z };
+    if (this.local) setCharacterWorldPos(this.local, x, z);
+    this.camera.position.set(x, 210, z + 250);
+    this.presence.publishPosition(x, z);
+  }
+
   private spawnLocal(me: PlayerState): void {
     const equipped = me.equipped ?? emptyLoadout();
     this.local = createCharacter(me.color, me.name, equipped);

@@ -983,7 +983,8 @@ body {
 
 .saju-panel__form[hidden],
 .saju-panel__result[hidden],
-.saju-panel__error[hidden] {
+.saju-panel__error[hidden],
+.saju-panel__field[hidden] {
   display: none !important;
 }
 

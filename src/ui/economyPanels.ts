@@ -64,6 +64,11 @@ export function isEconomyPanelOpen(): boolean {
   return active !== null;
 }
 
+/** True when any overlay should pause WASD (shop/wardrobe). */
+export function isBlockingOverlayOpen(): boolean {
+  return active !== null;
+}
+
 function showEconomyHud(visible: boolean): void {
   document.querySelector('#economy-hud')?.classList.toggle('is-visible', visible);
 }

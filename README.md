@@ -104,8 +104,19 @@ Without Firebase, presence + chat sync across same-browser tabs via `BroadcastCh
 | Send | Enter while chat focused |
 | Leave chat / close panels / move again | Esc |
 | Shop / Wardrobe | HUD buttons (overlays; hangout stays visible) |
+| Wedding codes (admin) | **결혼식 코드** HUD button |
 
 Korean (and other) input is supported in the chat field. Movement pauses while chat or economy panels are focused.
+
+### Coded rooms (결혼식장 · 노래방)
+
+| Place | Who creates codes | Cap | TTL | Enter |
+|-------|-------------------|-----|-----|-------|
+| 결혼식장 | Admin only (**결혼식 코드** panel) | 5 | 1 hour | Door → 예 → enter valid code |
+| 노래방 | Any player at the door | 6 | 30 minutes | Door → 예 → join code **or** 새 방 만들기 |
+| 카페 | — | — | — | Open enter (예/아니오 only) |
+
+Presence uses `scene` + `roomKey` (`wedding:CODE` / `karaoke:CODE`) so different codes are separate hangouts. Expired rooms are pruned on list/join (Firebase RTDB + mock `localStorage`).
 
 ## Firebase setup (shared multiplayer + accounts)
 
@@ -175,6 +186,20 @@ Full starter (same as `database.rules.json`):
               ))
             )"
           }
+        },
+        "codedRooms": {
+          "wedding": {
+            ".read": "auth != null",
+            "$code": {
+              ".write": "auth != null && ((!data.exists() && root.child('admins').child(auth.uid).val() === true && newData.child('kind').val() === 'wedding' && newData.child('code').val() === $code && newData.child('createdBy').val() === auth.uid && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber()) || (data.exists() && data.child('expiresAt').val() < now))"
+            }
+          },
+          "karaoke": {
+            ".read": "auth != null",
+            "$code": {
+              ".write": "auth != null && ((!data.exists() && newData.child('kind').val() === 'karaoke' && newData.child('code').val() === $code && newData.child('createdBy').val() === auth.uid && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber()) || (data.exists() && data.child('expiresAt').val() < now))"
+            }
+          }
         }
       }
     }
@@ -192,16 +217,18 @@ Note: unlimited admin coins are enforced in the client when `admins/{uid}` is tr
 | `users/{uid}/profile` | `username`, `nickname`, `email`, `createdAt` |
 | `users/{uid}/economy` | `coins`, `owned[]`, `equipped{hat,clothes,shoes}` |
 | `admins/{uid}` | `true` for admin unlimited coins |
-| `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `equipped`, `scene`, `updatedAt` |
+| `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `equipped`, `scene`, `roomKey`, `updatedAt` |
 | `rooms/{roomId}/messages/{msgId}` | Ephemeral speech |
+| `rooms/{roomId}/codedRooms/wedding/{code}` | Admin wedding rooms (`createdAt`, `expiresAt`, …) |
+| `rooms/{roomId}/codedRooms/karaoke/{code}` | Player karaoke rooms |
 
 ### Scenes (multiplayer)
 
-Presence field `scene` is one of: `park` | `wedding` | `cafe` | `karaoke`.
+Presence field `scene` is one of: `park` | `wedding` | `cafe` | `karaoke`. Coded buildings also set `roomKey` (`wedding:ABCD12` / `karaoke:…`); park and cafe use `roomKey: null`.
 
-- Local enter/exit always works (door confirm → load interior / return to park).
-- Clients only **render remotes that share the local `scene`**, and proximity chat also requires the same scene.
-- Firebase / BroadcastChannel publish `scene` with position updates so others can see who entered which building (minimap shows Korean scene labels). Older clients missing `scene` are treated as `park`.
+- Local enter/exit always works (door confirm → optional code → load interior / return to park).
+- Clients only **render remotes that share the local `scene` + `roomKey`**, and proximity chat matches the same partition.
+- Firebase / BroadcastChannel publish `scene` + `roomKey` with position updates. Older clients missing `scene`/`roomKey` are treated as `park` / `null`.
 
 ## Scripts
 
@@ -228,19 +255,21 @@ src/
   auth/         player signup/login + recovery stub; admin entry wiring
   config/       env + Firebase init
   economy/      catalog, coins, shop logic, admin gate helpers, earn stub
-  net/          presence + proximity chat (Firebase + mock), scene id
+  net/          presence + proximity chat (Firebase + mock), scene + roomKey
+  rooms/        coded wedding/karaoke room store (Firebase + mock), TTL/caps
   world/        Three.js boot, park, interiors, characters, overlays, scenes
-  ui/           auth screen, HUD, shop/wardrobe, chat dock, door prompt
+  ui/           auth, HUD, shop/wardrobe, wedding admin codes, chat, door prompt
 ```
 
 ## Korean smoke test (park + buildings)
 
 1. `npm install && npm run dev` → 회원가입 / 로그인 (Korean tabs).
-2. Confirm park: grass, paths, trees, benches, three labeled buildings.
-3. Walk to a door → `{건물이름} 들어가시겠습니까?` → **예** loads interior; **아니오** stays outside.
-4. Inside, walk to exit door → `공원으로 나가시겠습니까?` → **예** returns to park.
-5. Second tab / account: enter a building; other tab’s minimap shows scene; remotes only appear when both share the same `scene`.
-6. Shop / wardrobe / proximity chat still work in park and interiors.
+2. Confirm park: grass, paths, trees, benches, three distinctive labeled buildings.
+3. **카페:** door → `{이름} 들어가시겠습니까?` → **예** enters (no code).
+4. **결혼식장 (admin):** Admin login → **결혼식 코드** → create code → player door → 예 → enter that code (invalid code blocked). TTL 1h, max 5.
+5. **노래방:** door → 예 → **새 방 만들기** (code shown in HUD) or join an existing code. Same code → same room; different codes do not see each other. TTL 30m, max 6.
+6. Inside, exit door → `공원으로 나가시겠습니까?` → **예** returns to park.
+7. Shop / wardrobe / proximity chat still work; remotes require matching `scene` + `roomKey`.
 
 ## License
 

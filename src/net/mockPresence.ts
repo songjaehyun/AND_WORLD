@@ -3,13 +3,14 @@ import { DEFAULT_SCENE, type SceneId } from '../world/scenes';
 import { pickPlayerColor } from './playerColors';
 import {
   normalizeEquipped,
+  normalizeRoomKey,
   normalizeScene,
   type ConnectionMode,
   type PlayerState,
   type PresenceClient,
 } from './types';
 
-const CHANNEL = 'and-world-presence-v3';
+const CHANNEL = 'and-world-presence-v4';
 const TICK_MS = 400;
 const STALE_MS = 8000;
 
@@ -23,6 +24,7 @@ type WireMessage =
       updatedAt: number;
       equipped?: EquippedLoadout;
       scene?: SceneId;
+      roomKey?: string | null;
     }
   | { type: 'leave'; id: string };
 
@@ -49,6 +51,7 @@ export class MockPresence implements PresenceClient {
       isSelf: true,
       equipped: emptyLoadout(),
       scene: DEFAULT_SCENE,
+      roomKey: null,
     };
   }
 
@@ -63,6 +66,7 @@ export class MockPresence implements PresenceClient {
       x: spawn.x,
       y: spawn.y,
       scene: DEFAULT_SCENE,
+      roomKey: null,
       updatedAt: Date.now(),
     };
 
@@ -89,6 +93,7 @@ export class MockPresence implements PresenceClient {
       updatedAt: this.selfState.updatedAt,
       equipped: this.selfState.equipped,
       scene: this.selfState.scene,
+      roomKey: this.selfState.roomKey,
     });
     this.emit();
   }
@@ -107,14 +112,17 @@ export class MockPresence implements PresenceClient {
       updatedAt: this.selfState.updatedAt,
       equipped: this.selfState.equipped,
       scene: this.selfState.scene,
+      roomKey: this.selfState.roomKey,
     });
     this.emit();
   }
 
-  publishScene(scene: SceneId): void {
+  publishScene(scene: SceneId, roomKey: string | null = null): void {
+    const nextKey = scene === 'park' || scene === 'cafe' ? null : roomKey;
     this.selfState = {
       ...this.selfState,
       scene,
+      roomKey: nextKey,
       updatedAt: Date.now(),
     };
     this.broadcast({
@@ -125,6 +133,7 @@ export class MockPresence implements PresenceClient {
       updatedAt: this.selfState.updatedAt,
       equipped: this.selfState.equipped,
       scene: this.selfState.scene,
+      roomKey: this.selfState.roomKey,
     });
     this.emit();
   }
@@ -162,6 +171,7 @@ export class MockPresence implements PresenceClient {
           ...p,
           equipped: normalizeEquipped(p.equipped),
           scene: normalizeScene(p.scene),
+          roomKey: normalizeRoomKey(p.roomKey),
           isSelf: false,
         });
         this.broadcast({
@@ -183,6 +193,10 @@ export class MockPresence implements PresenceClient {
               ? normalizeEquipped(msg.equipped)
               : existing.equipped,
             scene: msg.scene ? normalizeScene(msg.scene) : existing.scene,
+            roomKey:
+              msg.roomKey !== undefined
+                ? normalizeRoomKey(msg.roomKey)
+                : existing.roomKey,
           });
         }
         break;

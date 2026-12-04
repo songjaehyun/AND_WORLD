@@ -7,17 +7,22 @@ import { SPAWN } from './world/constants';
 import { bootWorld, getWorld } from './world/bootWorld';
 import { createChatClient } from './net/createChat';
 import { createPresenceClient } from './net/createPresence';
+import { createCodedRoomStore } from './rooms/createCodedRooms';
+import type { CodedRoomStore } from './rooms/types';
 import type { ChatClient } from './net/chatTypes';
 import type { PresenceClient } from './net/types';
 import { showChatDock, wireChatDock } from './ui/chatDock';
 import { hideAuthScreen, wireAuthScreen } from './ui/authScreen';
 import { wireEconomyPanels } from './ui/economyPanels';
+import { wireWeddingAdminPanel } from './ui/weddingAdminPanel';
 import { hideJoinScreen, setPlayerCount, showHud } from './ui/shell';
 
 let presence: PresenceClient | null = null;
 let chat: ChatClient | null = null;
 let economy: EconomyClient | null = null;
+let codedRooms: CodedRoomStore | null = null;
 let unsubEconomyUi: (() => void) | null = null;
+let unsubWeddingAdmin: (() => void) | null = null;
 
 async function enterWorld(session: AuthSession): Promise<void> {
   const nickname = displayNameFromSession(session);
@@ -34,6 +39,7 @@ async function enterWorld(session: AuthSession): Promise<void> {
     presence.selfId,
     presence.mode === 'online',
   );
+  codedRooms = await createCodedRoomStore(presence.mode === 'online');
 
   // Restore equipped look into presence before the world boots remotes.
   const state = economy.getState();
@@ -46,7 +52,7 @@ async function enterWorld(session: AuthSession): Promise<void> {
   showChatDock();
   showEconomyChrome();
 
-  bootWorld(presence, chat, nickname);
+  bootWorld(presence, chat, nickname, codedRooms);
   presence.subscribe((players) => setPlayerCount(players));
 
   unsubEconomyUi?.();
@@ -55,6 +61,12 @@ async function enterWorld(session: AuthSession): Promise<void> {
       getWorld()?.setLocalLoadout(next.equipped);
     },
   });
+
+  unsubWeddingAdmin?.();
+  unsubWeddingAdmin = null;
+  if (session.kind === 'admin') {
+    unsubWeddingAdmin = wireWeddingAdminPanel(codedRooms, session.uid);
+  }
 
   // Apply restored loadout to local mesh once world exists.
   getWorld()?.setLocalLoadout(state.equipped);
@@ -84,6 +96,7 @@ wireAuthScreen((session) => enterWorld(session));
 
 window.addEventListener('beforeunload', () => {
   unsubEconomyUi?.();
+  unsubWeddingAdmin?.();
   void economy?.disconnect();
   void chat?.disconnect();
   void presence?.disconnect();

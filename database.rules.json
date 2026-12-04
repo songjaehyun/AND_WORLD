@@ -36,6 +36,20 @@
           "$msgId": {
             ".write": "auth != null && ((!data.exists() && newData.child('senderId').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 80) || (data.exists() && (data.child('senderId').val() === auth.uid || data.child('expiresAt').val() < now)))"
           }
+        },
+        "codedRooms": {
+          "wedding": {
+            ".read": "auth != null",
+            "$code": {
+              ".write": "auth != null && ((!data.exists() && root.child('admins').child(auth.uid).val() === true && newData.child('kind').val() === 'wedding' && newData.child('code').val() === $code && newData.child('createdBy').val() === auth.uid && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber()) || (data.exists() && data.child('expiresAt').val() < now))"
+            }
+          },
+          "karaoke": {
+            ".read": "auth != null",
+            "$code": {
+              ".write": "auth != null && ((!data.exists() && newData.child('kind').val() === 'karaoke' && newData.child('code').val() === $code && newData.child('createdBy').val() === auth.uid && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber()) || (data.exists() && data.child('expiresAt').val() < now))"
+            }
+          }
         }
       }
     }

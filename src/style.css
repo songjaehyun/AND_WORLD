@@ -830,6 +830,11 @@ body {
   justify-content: center;
 }
 
+.door-prompt__actions[hidden],
+.door-prompt__code[hidden] {
+  display: none !important;
+}
+
 .door-prompt__actions button {
   min-width: 5.5rem;
   padding: 0.55rem 1rem;
@@ -854,4 +859,93 @@ body {
 .door-prompt__yes:hover,
 .door-prompt__no:hover {
   filter: brightness(1.06);
+}
+
+.door-prompt__code {
+  display: grid;
+  gap: 0.55rem;
+  text-align: left;
+}
+
+.door-prompt__code-label {
+  font-size: 0.85rem;
+  color: rgba(239, 230, 216, 0.78);
+}
+
+.door-prompt__code-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(210, 167, 106, 0.35);
+  background: rgba(16, 14, 12, 0.65);
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.door-prompt__error {
+  margin: 0;
+  color: #f0a8a0;
+  font-size: 0.88rem;
+}
+
+.door-prompt__actions--code {
+  flex-wrap: wrap;
+}
+
+.door-prompt__create {
+  background: rgba(126, 168, 150, 0.9);
+  color: #102018;
+  border: 1px solid transparent;
+  min-width: 7rem;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.door-prompt__create:hover {
+  filter: brightness(1.06);
+}
+
+#wedding-codes-btn {
+  display: none;
+}
+
+#wedding-codes-btn.is-visible {
+  display: inline-flex;
+}
+
+.wedding-code-field {
+  margin: 0.75rem 0 0.5rem;
+}
+
+.wedding-codes-list {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.9rem;
+}
+
+.wedding-code-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(210, 167, 106, 0.18);
+}
+
+.wedding-code-row__code {
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.06em;
+}
+
+.wedding-code-row__ttl {
+  flex: 1;
+  font-size: 0.85rem;
+  color: rgba(239, 230, 216, 0.7);
 }

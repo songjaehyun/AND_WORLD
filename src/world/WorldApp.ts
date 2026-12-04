@@ -14,6 +14,7 @@ import {
 import {
   hideDoorPrompt,
   isDoorPromptOpen,
+  showCodeEntryPrompt,
   showDoorPrompt,
 } from '../ui/doorPrompt';
 import {
@@ -42,6 +43,9 @@ import {
 } from './input';
 import { WorldOverlays } from './overlays';
 import { isEconomyPanelOpen } from '../ui/economyPanels';
+import { isWeddingAdminPanelOpen } from '../ui/weddingAdminPanel';
+import type { CodedRoomStore } from '../rooms/types';
+import { parseRoomKey, roomKeyFor, sameHangoutSpace } from '../rooms/types';
 import {
   BUILDINGS,
   DEFAULT_SCENE,
@@ -60,6 +64,11 @@ type RemoteRig = {
   color: number;
   loadoutKey: string;
   scene: SceneId;
+  roomKey: string | null;
+};
+
+export type WorldAppOptions = {
+  codedRooms: CodedRoomStore;
 };
 
 export class WorldApp {
@@ -95,8 +104,11 @@ export class WorldApp {
   private parkRoot: THREE.Group;
   private interiorRoots: Map<BuildingId, THREE.Group>;
   private currentScene: SceneId = DEFAULT_SCENE;
+  private currentRoomKey: string | null = null;
+  private codedRooms: CodedRoomStore;
   private promptCooldownUntil = 0;
   private lastPromptKey: string | null = null;
+  private doorBusy = false;
 
   private unsubPlayers: (() => void) | null = null;
   private unsubChat: (() => void) | null = null;
@@ -110,11 +122,13 @@ export class WorldApp {
     presence: PresenceClient,
     chat: ChatClient,
     displayName: string,
+    opts: WorldAppOptions,
   ) {
     this.container = container;
     this.presence = presence;
     this.chat = chat;
     this.displayName = displayName;
+    this.codedRooms = opts.codedRooms;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -211,6 +225,15 @@ export class WorldApp {
     this.presence.publishLoadout(equipped);
   }
 
+  /** Test helper: move local avatar on the park plane. */
+  debugSetParkPos(x: number, z: number): void {
+    if (this.currentScene !== DEFAULT_SCENE) return;
+    this.localPos = { x, z };
+    if (this.local) setCharacterWorldPos(this.local, x, z);
+    this.camera.position.set(x, 210, z + 250);
+    this.presence.publishPosition(x, z);
+  }
+
   private spawnLocal(me: PlayerState): void {
     const equipped = me.equipped ?? emptyLoadout();
     this.local = createCharacter(me.color, me.name, equipped);
@@ -223,12 +246,23 @@ export class WorldApp {
     if (me.scene && me.scene !== DEFAULT_SCENE) {
       this.applySceneVisuals(me.scene);
       this.currentScene = me.scene;
+      this.currentRoomKey = me.roomKey ?? null;
+      this.setSceneHud(me.scene, this.currentRoomKey);
     }
   }
 
   private syncRemotes(players: PlayerState[]): void {
+    const selfSpace = {
+      scene: this.currentScene,
+      roomKey: this.currentRoomKey,
+    };
     const others = players.filter(
-      (p) => !p.isSelf && (p.scene ?? DEFAULT_SCENE) === this.currentScene,
+      (p) =>
+        !p.isSelf &&
+        sameHangoutSpace(selfSpace, {
+          scene: p.scene ?? DEFAULT_SCENE,
+          roomKey: p.roomKey ?? null,
+        }),
     );
     const seen = new Set<string>();
 
@@ -237,6 +271,7 @@ export class WorldApp {
       const equipped = p.equipped ?? emptyLoadout();
       const key = loadoutKey(equipped);
       const scene = p.scene ?? DEFAULT_SCENE;
+      const roomKey = p.roomKey ?? null;
       let rig = this.remotes.get(p.id);
       if (!rig) {
         const character = createCharacter(p.color, p.name, equipped);
@@ -249,6 +284,7 @@ export class WorldApp {
           color: p.color,
           loadoutKey: key,
           scene,
+          roomKey,
         };
         this.remotes.set(p.id, rig);
       } else if (rig.loadoutKey !== key) {
@@ -259,6 +295,7 @@ export class WorldApp {
       rig.target.z = p.y;
       rig.name = p.name;
       rig.scene = scene;
+      rig.roomKey = roomKey;
     }
 
     for (const [id, rig] of this.remotes) {
@@ -342,7 +379,9 @@ export class WorldApp {
       this.chatFocused ||
       isChatInputFocused() ||
       isEconomyPanelOpen() ||
-      isDoorPromptOpen();
+      isWeddingAdminPanelOpen() ||
+      isDoorPromptOpen() ||
+      this.doorBusy;
     const axes = readMoveAxes(typing);
     let vx = axes.x;
     let vz = axes.y;
@@ -458,12 +497,13 @@ export class WorldApp {
   }
 
   private checkDoors(): void {
-    if (isDoorPromptOpen()) return;
+    if (isDoorPromptOpen() || this.doorBusy) return;
     if (performance.now() < this.promptCooldownUntil) return;
     if (
       this.chatFocused ||
       isChatInputFocused() ||
-      isEconomyPanelOpen()
+      isEconomyPanelOpen() ||
+      isWeddingAdminPanelOpen()
     ) {
       return;
     }
@@ -494,7 +534,7 @@ export class WorldApp {
           this.promptCooldownUntil = performance.now() + 900;
           if (choice === 'yes') {
             this.lastPromptKey = null;
-            this.enterBuilding(nearDoor!);
+            this.beginEnter(nearDoor!);
           }
           // On 아니오, keep lastPromptKey until the player walks away.
         },
@@ -527,16 +567,93 @@ export class WorldApp {
     }
   }
 
-  private enterBuilding(b: BuildingDef): void {
+  private beginEnter(b: BuildingDef): void {
+    if (b.id === 'cafe') {
+      this.enterBuilding(b, null);
+      return;
+    }
+    if (b.id === 'wedding') {
+      this.openWeddingCodeEntry();
+      return;
+    }
+    this.openKaraokeCodeEntry();
+  }
+
+  private openWeddingCodeEntry(initialError?: string): void {
+    showCodeEntryPrompt({
+      mode: 'wedding-join',
+      title: '결혼식장 입장 코드를 입력하세요',
+      initialError,
+      onDone: (result) => {
+        this.promptCooldownUntil = performance.now() + 600;
+        if (result.action !== 'join') return;
+        void this.joinCodedBuilding('wedding', result.code);
+      },
+    });
+  }
+
+  private openKaraokeCodeEntry(initialError?: string): void {
+    showCodeEntryPrompt({
+      mode: 'karaoke',
+      title: '노래방 — 코드로 입장하거나 새 방을 만드세요',
+      initialError,
+      onDone: (result) => {
+        this.promptCooldownUntil = performance.now() + 600;
+        if (result.action === 'cancel') return;
+        if (result.action === 'create') {
+          void this.createKaraokeAndEnter();
+          return;
+        }
+        void this.joinCodedBuilding('karaoke', result.code);
+      },
+    });
+  }
+
+  private async joinCodedBuilding(
+    kind: 'wedding' | 'karaoke',
+    code: string,
+  ): Promise<void> {
+    this.doorBusy = true;
+    try {
+      const result = await this.codedRooms.join(kind, code);
+      if (!result.ok) {
+        if (kind === 'wedding') this.openWeddingCodeEntry(result.reason);
+        else this.openKaraokeCodeEntry(result.reason);
+        return;
+      }
+      const building = BUILDINGS.find((b) => b.id === kind)!;
+      this.enterBuilding(building, roomKeyFor(kind, result.room.code));
+    } finally {
+      this.doorBusy = false;
+    }
+  }
+
+  private async createKaraokeAndEnter(): Promise<void> {
+    this.doorBusy = true;
+    try {
+      const result = await this.codedRooms.createKaraoke(this.presence.selfId);
+      if (!result.ok) {
+        this.openKaraokeCodeEntry(result.reason);
+        return;
+      }
+      const building = BUILDINGS.find((b) => b.id === 'karaoke')!;
+      this.enterBuilding(building, roomKeyFor('karaoke', result.room.code));
+    } finally {
+      this.doorBusy = false;
+    }
+  }
+
+  private enterBuilding(b: BuildingDef, roomKey: string | null): void {
     this.localPos = { x: b.interiorSpawn.x, z: b.interiorSpawn.z };
     if (this.local) setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
     // Camera from the exit side looking into the room (altar / stage / counter).
     this.camera.position.set(this.localPos.x, 160, this.localPos.z - 160);
     this.applySceneVisuals(b.id);
     this.currentScene = b.id;
-    this.presence.publishScene(b.id);
+    this.currentRoomKey = roomKey;
+    this.presence.publishScene(b.id, roomKey);
     this.presence.publishPosition(this.localPos.x, this.localPos.z);
-    this.setSceneHud(b.id);
+    this.setSceneHud(b.id, roomKey);
     this.syncRemotes(this.players);
     this.refreshNearbyChat();
   }
@@ -547,9 +664,10 @@ export class WorldApp {
     this.camera.position.set(this.localPos.x, 220, this.localPos.z + 250);
     this.applySceneVisuals(DEFAULT_SCENE);
     this.currentScene = DEFAULT_SCENE;
-    this.presence.publishScene(DEFAULT_SCENE);
+    this.currentRoomKey = null;
+    this.presence.publishScene(DEFAULT_SCENE, null);
     this.presence.publishPosition(this.localPos.x, this.localPos.z);
-    this.setSceneHud(DEFAULT_SCENE);
+    this.setSceneHud(DEFAULT_SCENE, null);
     this.syncRemotes(this.players);
     this.refreshNearbyChat();
   }
@@ -575,9 +693,13 @@ export class WorldApp {
     }
   }
 
-  private setSceneHud(sceneId: SceneId): void {
+  private setSceneHud(sceneId: SceneId, roomKey: string | null = null): void {
     const el = document.querySelector<HTMLElement>('#hud-scene');
-    if (el) el.textContent = SCENE_LABELS_KO[sceneId];
+    if (!el) return;
+    const parsed = parseRoomKey(roomKey);
+    el.textContent = parsed
+      ? `${SCENE_LABELS_KO[sceneId]} · ${parsed.code}`
+      : SCENE_LABELS_KO[sceneId];
   }
 
   private projectOverlays(): void {

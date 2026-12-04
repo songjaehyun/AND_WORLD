@@ -6,6 +6,7 @@ import {
 } from 'firebase/auth';
 import { get, ref, set } from 'firebase/database';
 import { getFirebaseOrNull } from '../config/firebase';
+import { mapAdminLoginFailure } from './mapAdminLoginFailure';
 import { requestAccountRecoveryStub } from './recoveryStub';
 import type {
   AuthResult,
@@ -147,7 +148,7 @@ export async function firebaseAdminLogin(
       return {
         ok: false,
         reason:
-          'Signed in, but this account is not flagged in RTDB admins/{uid}.',
+          'Signed in, but this account is not in RTDB admins/{uid} (expected true).',
       };
     }
     return {
@@ -160,9 +161,8 @@ export async function firebaseAdminLogin(
       },
     };
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Admin login failed.';
-    return { ok: false, reason: message };
+    // Never log password; map Auth / RTDB codes to safe UI reasons.
+    return { ok: false, reason: mapAdminLoginFailure(err) };
   }
 }
 

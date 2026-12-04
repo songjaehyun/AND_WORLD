@@ -348,107 +348,435 @@ function buildBuildings(root: THREE.Group): void {
   }
 }
 
+/** Build facade in local space with door on +Z, then yaw toward park door trigger. */
 function makeExteriorBuilding(b: BuildingDef): THREE.Group {
   const group = new THREE.Group();
   group.name = `building-${b.id}`;
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: b.exteriorColor,
-    roughness: 0.88,
-    metalness: 0.04,
-  });
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: b.roofColor,
-    roughness: 0.82,
-  });
-  const doorMat = new THREE.MeshStandardMaterial({
-    color: 0x3a2c22,
-    roughness: 0.7,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: 0xe8dfd0,
-    roughness: 0.75,
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x9ec4d8,
-    roughness: 0.35,
-    metalness: 0.15,
-    transparent: true,
-    opacity: 0.65,
-  });
-
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(b.size.w, b.size.h, b.size.d),
-    wallMat,
-  );
-  body.position.set(b.center.x, b.size.h / 2, b.center.z);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  group.add(body);
-
-  const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(
-      Math.max(b.size.w, b.size.d) * 0.72,
-      b.size.h * 0.35,
-      4,
-    ),
-    roofMat,
-  );
-  roof.position.set(b.center.x, b.size.h + b.size.h * 0.12, b.center.z);
-  roof.rotation.y = Math.PI / 4;
-  roof.castShadow = true;
-  group.add(roof);
-
-  // Door on the clearing-facing side (toward plaza center)
-  const door = new THREE.Mesh(new THREE.BoxGeometry(18, 28, 2.5), doorMat);
-  door.position.set(b.door.x, 14, b.door.z);
-  door.castShadow = true;
-  group.add(door);
-
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(22, 32, 1.5), trimMat);
-  frame.position.set(b.door.x, 16, b.door.z - Math.sign(b.door.z - b.center.z) * 1.2);
-  group.add(frame);
-
-  // Simple windows
-  for (const side of [-1, 1]) {
-    const win = new THREE.Mesh(new THREE.BoxGeometry(14, 14, 1.5), glassMat);
-    win.position.set(
-      b.center.x + side * (b.size.w * 0.28),
-      b.size.h * 0.45,
-      b.door.z,
-    );
-    group.add(win);
+  const local = new THREE.Group();
+  switch (b.id) {
+    case 'wedding':
+      buildWeddingExterior(local, b);
+      break;
+    case 'cafe':
+      buildCafeExterior(local, b);
+      break;
+    case 'karaoke':
+      buildKaraokeExterior(local, b);
+      break;
   }
 
-  // Floating Korean label plane (sprite-like billboard via canvas texture)
-  const label = makeBuildingLabel(b.nameKo);
-  label.position.set(b.center.x, b.size.h + 28, b.center.z);
+  const dx = b.door.x - b.center.x;
+  const dz = b.door.z - b.center.z;
+  local.rotation.y = Math.atan2(dx, dz);
+  local.position.set(b.center.x, 0, b.center.z);
+  group.add(local);
+
+  const label = makeBuildingLabel(b.nameKo, b.id);
+  label.position.set(b.center.x, b.size.h + (b.id === 'karaoke' ? 36 : 30), b.center.z);
   group.add(label);
 
   return group;
 }
 
-function makeBuildingLabel(text: string): THREE.Sprite {
+function mat(
+  color: number,
+  opts: Partial<THREE.MeshStandardMaterialParameters> = {},
+): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.85,
+    metalness: 0.04,
+    ...opts,
+  });
+}
+
+function box(
+  parent: THREE.Group,
+  w: number,
+  h: number,
+  d: number,
+  material: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  cast = true,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z);
+  if (cast) mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function buildWeddingExterior(root: THREE.Group, b: BuildingDef): void {
+  const { w, d, h } = b.size;
+  const wall = mat(b.exteriorColor, { roughness: 0.9 });
+  const stone = mat(0xcfc4b4, { roughness: 0.95 });
+  const roof = mat(b.roofColor, { roughness: 0.78 });
+  const trim = mat(0xf7f1e6, { roughness: 0.72 });
+  const gold = mat(0xc4a570, { roughness: 0.45, metalness: 0.35 });
+  const glass = mat(0xb7d2e4, {
+    roughness: 0.28,
+    metalness: 0.12,
+    transparent: true,
+    opacity: 0.72,
+  });
+  const doorWood = mat(0x4a3428, { roughness: 0.65 });
+  const planter = mat(0x6a7d58, { roughness: 0.9 });
+  const bloom = mat(0xe8b0bc, { roughness: 0.7 });
+
+  // Raised plinth
+  box(root, w + 10, 6, d + 10, stone, 0, 3, 0);
+
+  // Main hall body
+  box(root, w, h - 6, d, wall, 0, 6 + (h - 6) / 2, 0);
+
+  // Side wings (break the single-cube silhouette)
+  box(root, 28, h * 0.72, d * 0.72, wall, -w * 0.42, 6 + (h * 0.72) / 2, -4);
+  box(root, 28, h * 0.72, d * 0.72, wall, w * 0.42, 6 + (h * 0.72) / 2, -4);
+
+  // Cornice band
+  box(root, w + 6, 4, d + 6, trim, 0, h + 2, 0, false);
+
+  // Gabled roof (two slopes) + ridge
+  const slopeL = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 3.2, d * 0.78), roof);
+  slopeL.position.set(-w * 0.18, h + 18, -2);
+  slopeL.rotation.z = 0.38;
+  slopeL.castShadow = true;
+  root.add(slopeL);
+  const slopeR = slopeL.clone();
+  slopeR.position.x = w * 0.18;
+  slopeR.rotation.z = -0.38;
+  root.add(slopeR);
+  box(root, 6, 5, d * 0.7, roof, 0, h + 28, -2);
+
+  // Front pediment triangle suggestion
+  const pediment = new THREE.Mesh(
+    new THREE.ConeGeometry(w * 0.28, 22, 3),
+    roof,
+  );
+  pediment.position.set(0, h + 16, d * 0.42);
+  pediment.rotation.y = Math.PI;
+  pediment.castShadow = true;
+  root.add(pediment);
+
+  // Portico roof slab
+  box(root, 58, 3, 34, trim, 0, 38, d * 0.5 + 8);
+
+  // Columns flanking entrance
+  const colMat = mat(0xf0e8dc, { roughness: 0.8 });
+  for (const x of [-18, 18]) {
+    const col = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2, 3.8, 36, 10),
+      colMat,
+    );
+    col.position.set(x, 24, d * 0.5 + 4);
+    col.castShadow = true;
+    root.add(col);
+    box(root, 9, 2.5, 9, trim, x, 43, d * 0.5 + 4, false);
+    box(root, 9, 2.5, 9, stone, x, 6.5, d * 0.5 + 4, false);
+  }
+
+  // Grand double door on +Z face (matches door trigger)
+  box(root, 22, 34, 3, doorWood, 0, 23, d * 0.5 + 1.2);
+  box(root, 26, 38, 1.8, trim, 0, 25, d * 0.5 + 0.2, false);
+  box(root, 1.5, 32, 1.2, gold, 0, 23, d * 0.5 + 2.4, false);
+
+  // Tall ceremonial windows with mullions
+  for (const x of [-48, -28, 28, 48]) {
+    box(root, 12, 28, 1.6, glass, x, 28, d * 0.5 + 0.6, false);
+    box(root, 12.8, 1.2, 1.8, trim, x, 28, d * 0.5 + 1.1, false);
+    box(root, 1.2, 28, 1.8, trim, x, 28, d * 0.5 + 1.1, false);
+  }
+
+  // Side clerestory windows
+  for (const z of [-d * 0.2, d * 0.15]) {
+    box(root, 1.6, 16, 14, glass, -w * 0.5 - 0.4, 36, z, false);
+    box(root, 1.6, 16, 14, glass, w * 0.5 + 0.4, 36, z, false);
+  }
+
+  // Flower planters by the approach
+  for (const x of [-32, 32]) {
+    box(root, 16, 6, 12, planter, x, 9, d * 0.5 + 18);
+    const flower = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), bloom);
+    flower.position.set(x, 14, d * 0.5 + 18);
+    root.add(flower);
+  }
+
+  // Soft step to door
+  box(root, 40, 2, 16, stone, 0, 1, d * 0.5 + 14, false);
+  box(root, 34, 2, 12, stone, 0, 3, d * 0.5 + 10, false);
+}
+
+function buildCafeExterior(root: THREE.Group, b: BuildingDef): void {
+  const { w, d, h } = b.size;
+  const stucco = mat(b.exteriorColor, { roughness: 0.92 });
+  const brick = mat(0xa86f52, { roughness: 0.95 });
+  const wood = mat(0x6b4a34, { roughness: 0.8 });
+  const roof = mat(b.roofColor, { roughness: 0.82 });
+  const cream = mat(0xf0e4d4, { roughness: 0.85 });
+  const stripeA = mat(0xd4543c, { roughness: 0.7 });
+  const stripeB = mat(0xf4efe6, { roughness: 0.7 });
+  const glass = mat(0x8eb8c8, {
+    roughness: 0.25,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.7,
+  });
+  const doorWood = mat(0x3d291c, { roughness: 0.7 });
+  const planter = mat(0x4f6d48, { roughness: 0.9 });
+  const bloom = mat(0xe8c56a, { roughness: 0.7 });
+
+  // Brick base + stucco body
+  box(root, w, 14, d, brick, 0, 7, 0);
+  box(root, w - 2, h - 12, d - 2, stucco, 0, 14 + (h - 12) / 2, 0);
+
+  // Hip-ish overhang roof (flat slab + slight pitch caps)
+  box(root, w + 18, 3.5, d + 18, roof, 0, h + 4, 0);
+  box(root, w + 6, 4, d * 0.55, roof, 0, h + 10, -d * 0.08);
+  // Chimney
+  box(root, 10, 22, 10, brick, -w * 0.28, h + 16, -d * 0.2);
+  box(root, 12, 3, 12, cream, -w * 0.28, h + 28, -d * 0.2, false);
+
+  // Front timber framing
+  box(root, w - 6, 2.5, 2, wood, 0, h - 4, d * 0.5 - 1, false);
+  for (const x of [-w * 0.32, 0, w * 0.32]) {
+    box(root, 2.2, h - 16, 2, wood, x, 14 + (h - 16) / 2, d * 0.5 - 1, false);
+  }
+
+  // Large storefront windows
+  for (const x of [-34, 34]) {
+    box(root, 28, 22, 1.8, glass, x, 26, d * 0.5 + 0.4, false);
+    box(root, 28, 1.4, 2, wood, x, 26, d * 0.5 + 1, false);
+    box(root, 1.4, 22, 2, wood, x, 26, d * 0.5 + 1, false);
+  }
+
+  // Door + frame
+  box(root, 16, 26, 2.8, doorWood, 0, 19, d * 0.5 + 1);
+  box(root, 19, 29, 1.6, wood, 0, 20.5, d * 0.5 + 0.2, false);
+  // Door light
+  box(root, 8, 6, 1.2, glass, 0, 28, d * 0.5 + 2.2, false);
+
+  // Striped awning over entrance
+  const awningZ = d * 0.5 + 14;
+  for (let i = 0; i < 8; i++) {
+    const stripe = i % 2 === 0 ? stripeA : stripeB;
+    box(root, 7, 1.8, 22, stripe, -24.5 + i * 7, 34, awningZ, false);
+  }
+  // Awning poles
+  for (const x of [-26, 26]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 34, 6), wood);
+    pole.position.set(x, 17, awningZ + 8);
+    pole.castShadow = true;
+    root.add(pole);
+  }
+
+  // Hanging board sign
+  box(root, 28, 14, 2, wood, w * 0.42, 40, d * 0.5 + 4);
+  const sign = makeCanvasPlane('카페', '#f7efe4', '#5a3a28', 128, 64);
+  sign.position.set(w * 0.42, 40, d * 0.5 + 5.2);
+  sign.scale.set(24, 12, 1);
+  root.add(sign);
+
+  // Tiny outdoor tables
+  for (const x of [-40, 40]) {
+    box(root, 12, 1.5, 12, wood, x, 10, d * 0.5 + 28, false);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 9, 6), wood);
+    stem.position.set(x, 5, d * 0.5 + 28);
+    root.add(stem);
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 1.2, 8), cream);
+    seat.position.set(x + 10, 7, d * 0.5 + 24);
+    root.add(seat);
+  }
+
+  // Window-box flowers
+  for (const x of [-34, 34]) {
+    box(root, 24, 4, 6, planter, x, 14, d * 0.5 + 4);
+    const flower = new THREE.Mesh(new THREE.SphereGeometry(3.5, 7, 5), bloom);
+    flower.position.set(x, 18, d * 0.5 + 4);
+    root.add(flower);
+  }
+}
+
+function buildKaraokeExterior(root: THREE.Group, b: BuildingDef): void {
+  const { w, d, h } = b.size;
+  const body = mat(b.exteriorColor, { roughness: 0.78 });
+  const roof = mat(b.roofColor, { roughness: 0.7 });
+  const accent = mat(0x6b4d9a, { roughness: 0.55, metalness: 0.15 });
+  const neonPink = mat(0xff6ab0, {
+    roughness: 0.35,
+    metalness: 0.2,
+    emissive: 0xff3d8a,
+    emissiveIntensity: 0.85,
+  });
+  const neonCyan = mat(0x5ce0ff, {
+    roughness: 0.35,
+    metalness: 0.2,
+    emissive: 0x2ec8ff,
+    emissiveIntensity: 0.75,
+  });
+  const neonAmber = mat(0xffc857, {
+    roughness: 0.4,
+    metalness: 0.15,
+    emissive: 0xffb020,
+    emissiveIntensity: 0.65,
+  });
+  const glass = mat(0x3a2a55, {
+    roughness: 0.3,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.78,
+    emissive: 0x4a2080,
+    emissiveIntensity: 0.25,
+  });
+  const doorMat = mat(0x1a1228, { roughness: 0.55, metalness: 0.1 });
+  const trim = mat(0xe8dff5, { roughness: 0.55 });
+
+  // Stepped modern massing (not one cube)
+  box(root, w, h * 0.78, d, body, 0, (h * 0.78) / 2, 0);
+  box(root, w * 0.62, h * 0.35, d * 0.7, accent, 8, h * 0.78 + (h * 0.35) / 2, -6);
+  box(root, w + 8, 4, d + 8, roof, 0, h * 0.78 + 2, 0);
+
+  // Parapet fins
+  for (const x of [-w * 0.4, -w * 0.15, w * 0.15, w * 0.4]) {
+    box(root, 4, 12, 4, neonCyan, x, h * 0.78 + 8, d * 0.35, false);
+  }
+
+  // Marquee canopy over door
+  box(root, 48, 3, 22, trim, 0, 34, d * 0.5 + 10);
+  for (let i = 0; i < 7; i++) {
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(1.6, 8, 8),
+      i % 2 === 0 ? neonPink : neonAmber,
+    );
+    bulb.position.set(-18 + i * 6, 32.5, d * 0.5 + 20);
+    root.add(bulb);
+  }
+
+  // Door with neon frame
+  box(root, 18, 30, 2.5, doorMat, 0, 17, d * 0.5 + 1);
+  box(root, 22, 34, 1.4, neonPink, 0, 19, d * 0.5 + 0.2, false);
+  box(root, 8, 8, 1.2, glass, 0, 26, d * 0.5 + 2.2, false);
+
+  // Glowing window bays
+  for (const x of [-36, 36]) {
+    box(root, 20, 24, 1.8, glass, x, 24, d * 0.5 + 0.5, false);
+    box(root, 22, 2, 2, neonCyan, x, 36, d * 0.5 + 1, false);
+    box(root, 22, 2, 2, neonPink, x, 12, d * 0.5 + 1, false);
+  }
+
+  // Side neon strips
+  box(root, 2, h * 0.7, 2, neonPink, -w * 0.5 - 1, h * 0.4, d * 0.1, false);
+  box(root, 2, h * 0.7, 2, neonCyan, w * 0.5 + 1, h * 0.4, d * 0.1, false);
+
+  // Vertical blade sign
+  box(root, 8, 52, 10, accent, -w * 0.48, 40, d * 0.15);
+  box(root, 3, 48, 3, neonPink, -w * 0.48 - 5, 40, d * 0.15, false);
+  const blade = makeCanvasPlane('노래방', '#ffd6ef', '#2a1838', 64, 192);
+  blade.position.set(-w * 0.48 - 6.5, 40, d * 0.15);
+  blade.rotation.y = Math.PI / 2;
+  blade.scale.set(10, 42, 1);
+  root.add(blade);
+
+  // Front neon script bar
+  box(root, 40, 6, 2, neonAmber, 0, 42, d * 0.5 + 2, false);
+
+  // Approach glow pads
+  for (const x of [-16, 16]) {
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(4, 4, 1.5, 10),
+      neonCyan,
+    );
+    pad.position.set(x, 1, d * 0.5 + 22);
+    root.add(pad);
+  }
+}
+
+function makeCanvasPlane(
+  text: string,
+  fg: string,
+  bg: string,
+  cw: number,
+  ch: number,
+): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.fillStyle = fg;
+  ctx.font = `700 ${Math.floor(ch * 0.22)}px "Noto Sans KR", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (ch > cw) {
+    // Vertical-ish layout: draw characters stacked
+    const chars = [...text];
+    const step = ch / (chars.length + 1);
+    ctx.font = `700 ${Math.floor(cw * 0.45)}px "Noto Sans KR", sans-serif`;
+    chars.forEach((chChar, i) => {
+      ctx.fillText(chChar, cw / 2, step * (i + 1));
+    });
+  } else {
+    ctx.fillText(text, cw / 2, ch / 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true }),
+  );
+  return mesh;
+}
+
+function makeBuildingLabel(text: string, id: BuildingDef['id']): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 256, 64);
-  ctx.fillStyle = 'rgba(28, 26, 22, 0.72)';
-  ctx.fillRect(8, 8, 240, 48);
-  ctx.fillStyle = '#efe6d8';
-  ctx.font = '600 28px "Noto Sans KR", sans-serif';
+  const bg =
+    id === 'wedding'
+      ? 'rgba(72, 58, 42, 0.78)'
+      : id === 'cafe'
+        ? 'rgba(74, 42, 28, 0.8)'
+        : 'rgba(36, 20, 52, 0.82)';
+  ctx.fillStyle = bg;
+  roundRect(ctx, 8, 8, 240, 48, 10);
+  ctx.fill();
+  ctx.fillStyle = id === 'karaoke' ? '#ffd6ef' : '#efe6d8';
+  ctx.font = '700 28px "Noto Sans KR", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 128, 34);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({
+  const matSprite = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
     depthWrite: false,
   });
-  const sprite = new THREE.Sprite(mat);
+  const sprite = new THREE.Sprite(matSprite);
   sprite.scale.set(70, 18, 1);
   return sprite;
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
 }

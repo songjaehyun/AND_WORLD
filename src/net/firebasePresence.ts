@@ -15,6 +15,7 @@ import { DEFAULT_SCENE, type SceneId } from '../world/scenes';
 import { pickPlayerColor } from './playerColors';
 import {
   normalizeEquipped,
+  normalizeRoomKey,
   normalizeScene,
   type ConnectionMode,
   type PlayerState,
@@ -28,6 +29,7 @@ interface DbPlayer {
   color: number;
   equipped?: EquippedLoadout;
   scene?: string;
+  roomKey?: string | null;
   updatedAt?: object | number;
 }
 
@@ -53,6 +55,7 @@ export class FirebasePresence implements PresenceClient {
       isSelf: true,
       equipped: emptyLoadout(),
       scene: DEFAULT_SCENE,
+      roomKey: null,
     };
   }
 
@@ -86,6 +89,7 @@ export class FirebasePresence implements PresenceClient {
       x: spawn.x,
       y: spawn.y,
       scene: DEFAULT_SCENE,
+      roomKey: null,
       updatedAt: Date.now(),
     };
 
@@ -97,6 +101,7 @@ export class FirebasePresence implements PresenceClient {
       color: this.selfState.color,
       equipped: this.selfState.equipped,
       scene: this.selfState.scene,
+      roomKey: null,
     };
 
     await set(playerRef, { ...payload, updatedAt: serverTimestamp() });
@@ -117,6 +122,7 @@ export class FirebasePresence implements PresenceClient {
             color: row.color,
             equipped: normalizeEquipped(row.equipped),
             scene: normalizeScene(row.scene),
+            roomKey: normalizeRoomKey(row.roomKey),
             updatedAt:
               typeof row.updatedAt === 'number' ? row.updatedAt : Date.now(),
             isSelf: id === this.selfId,
@@ -147,6 +153,7 @@ export class FirebasePresence implements PresenceClient {
       x,
       y,
       scene: this.selfState.scene,
+      roomKey: this.selfState.roomKey,
       updatedAt: serverTimestamp(),
     });
   }
@@ -167,10 +174,12 @@ export class FirebasePresence implements PresenceClient {
     this.emit();
   }
 
-  publishScene(scene: SceneId): void {
+  publishScene(scene: SceneId, roomKey: string | null = null): void {
+    const nextKey = scene === 'park' || scene === 'cafe' ? null : roomKey;
     this.selfState = {
       ...this.selfState,
       scene,
+      roomKey: nextKey,
       updatedAt: Date.now(),
     };
     const fb = getFirebaseOrNull();
@@ -178,6 +187,7 @@ export class FirebasePresence implements PresenceClient {
     const playerRef = ref(fb.db, `rooms/${roomId()}/players/${this.selfId}`);
     void update(playerRef, {
       scene,
+      roomKey: nextKey,
       updatedAt: serverTimestamp(),
     });
     this.emit();

@@ -47,7 +47,7 @@ import {
   wireMovementKeys,
 } from './input';
 import { WorldOverlays } from './overlays';
-import { isEconomyPanelOpen } from '../ui/economyPanels';
+import { isBlockingOverlayOpen } from '../ui/economyPanels';
 import { isWeddingAdminPanelOpen } from '../ui/weddingAdminPanel';
 import type { CodedRoomStore } from '../rooms/types';
 import { parseRoomKey, roomKeyFor, sameHangoutSpace } from '../rooms/types';
@@ -386,7 +386,7 @@ export class WorldApp {
     const typing =
       this.chatFocused ||
       isChatInputFocused() ||
-      isEconomyPanelOpen() ||
+      isBlockingOverlayOpen() ||
       isWeddingAdminPanelOpen() ||
       isDoorPromptOpen() ||
       isSajuPanelOpen() ||
@@ -511,7 +511,7 @@ export class WorldApp {
     if (
       this.chatFocused ||
       isChatInputFocused() ||
-      isEconomyPanelOpen() ||
+      isBlockingOverlayOpen() ||
       isWeddingAdminPanelOpen()
     ) {
       return;

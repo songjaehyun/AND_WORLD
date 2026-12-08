@@ -437,6 +437,183 @@ body {
   border-color: rgba(210, 167, 106, 0.55);
 }
 
+.economy-hud__earn {
+  border-color: rgba(126, 168, 150, 0.45) !important;
+  color: #cfe8dc !important;
+  letter-spacing: 0.02em !important;
+  text-transform: none !important;
+  font-size: 0.7rem !important;
+}
+
+.economy-hud__earn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.economy-toast {
+  position: absolute;
+  left: 50%;
+  bottom: max(5.5rem, env(safe-area-inset-bottom, 5.5rem));
+  z-index: 45;
+  transform: translateX(-50%) translateY(8px);
+  max-width: min(22rem, calc(100vw - 2rem));
+  padding: 0.65rem 0.95rem;
+  border-radius: 8px;
+  background: rgba(28, 26, 22, 0.94);
+  border: 1px solid rgba(126, 168, 150, 0.4);
+  color: var(--ink);
+  font-size: 0.85rem;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.economy-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.rewarded-ad-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 44;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: rgba(10, 9, 8, 0.55);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.rewarded-ad-modal[hidden] {
+  display: none !important;
+}
+
+.rewarded-ad-modal.is-visible {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.rewarded-ad-modal__card {
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 1.2rem 1.25rem 1.05rem;
+  border-radius: 12px;
+  background: linear-gradient(165deg, rgba(36, 32, 26, 0.96), rgba(18, 16, 14, 0.96));
+  border: 1px solid rgba(210, 167, 106, 0.32);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.4);
+  text-align: center;
+}
+
+.rewarded-ad-modal__kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rewarded-ad-modal__title {
+  margin: 0 0 0.35rem;
+  font-family: 'Fraunces', 'Noto Sans KR', serif;
+  font-size: 1.25rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.rewarded-ad-modal__lead {
+  margin: 0 0 0.9rem;
+  font-size: 0.82rem;
+  color: rgba(239, 230, 216, 0.78);
+}
+
+.rewarded-ad-modal__stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 7.5rem;
+  margin-bottom: 0.85rem;
+  border-radius: 10px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 40%, rgba(126, 168, 150, 0.28), transparent 55%),
+    radial-gradient(circle at 70% 60%, rgba(210, 167, 106, 0.22), transparent 50%),
+    linear-gradient(140deg, #1a1713, #2a241c);
+}
+
+.rewarded-ad-modal__pulse {
+  position: absolute;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  background: rgba(210, 167, 106, 0.18);
+  animation: rewarded-ad-pulse 1.4s ease-in-out infinite;
+}
+
+.rewarded-ad-modal__label {
+  position: relative;
+  z-index: 1;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rewarded-ad-modal__bar {
+  height: 0.45rem;
+  margin-bottom: 0.65rem;
+  border-radius: 999px;
+  background: rgba(239, 230, 216, 0.12);
+  overflow: hidden;
+}
+
+.rewarded-ad-modal__fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7ea896, #d2a76a);
+  transition: width 0.08s linear;
+}
+
+.rewarded-ad-modal__hint {
+  margin: 0 0 0.85rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.rewarded-ad-modal__close {
+  min-width: 9rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 230, 216, 0.28);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.rewarded-ad-modal__close:hover:not(:disabled) {
+  border-color: rgba(210, 167, 106, 0.5);
+}
+
+.rewarded-ad-modal__close:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@keyframes rewarded-ad-pulse {
+  0%,
+  100% {
+    transform: scale(0.86);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
 .side-panel {
   position: absolute;
   top: max(5.5rem, env(safe-area-inset-top, 5.5rem));

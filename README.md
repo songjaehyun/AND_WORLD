@@ -35,6 +35,47 @@ Do **not** put a real admin password into Pages-bound `VITE_*` secrets for produ
 
 Also in Firebase Console → Authentication → Settings → **Authorized domains**, add `songjaehyun.github.io`.
 
+### OCI Always Free deploy (optional, alongside Pages)
+
+Workflow [`.github/workflows/deploy-oci.yml`](./.github/workflows/deploy-oci.yml) builds the same Vite bundle (`base` `/AND_WORLD/`) and syncs it to an **OCI Always Free** VM over SSH. Pages deploy stays enabled; both can run on push to `main`. No paid OCI services (Object Storage, load balancers, etc.) — only free GitHub Actions + your existing Always Free compute + nginx.
+
+**Required Actions secrets** (in addition to the `VITE_*` secrets above):
+
+| Secret | Purpose |
+|--------|---------|
+| `OCI_HOST` | VM public IP or hostname |
+| `OCI_USER` | SSH login (typically `opc`) |
+| `OCI_SSH_PRIVATE_KEY` | Deploy private key (never printed in logs) |
+| `OCI_SSH_PORT` | Optional SSH port (default `22`) |
+
+Remote path: `/usr/share/nginx/html/AND_WORLD` (served at `/AND_WORLD/`). The workflow uploads to `~/and_world_dist`, then `sudo rsync` into that nginx directory.
+
+#### Server one-time setup
+
+1. On the VM (or locally), generate a dedicated deploy key:
+   ```bash
+   ssh-keygen -t ed25519 -f ./oci_and_world_deploy -C "github-actions-and-world" -N ""
+   ```
+2. Append the **public** key to the SSH user’s `~/.ssh/authorized_keys` on the VM (`opc` by default):
+   ```bash
+   cat oci_and_world_deploy.pub >> ~/.ssh/authorized_keys
+   chmod 600 ~/.ssh/authorized_keys
+   ```
+3. Add the **private** key file contents as the GitHub repository secret `OCI_SSH_PRIVATE_KEY`. Set `OCI_HOST`, `OCI_USER` (`opc`), and optional `OCI_SSH_PORT`.
+4. Allow passwordless sudo only for syncing that docroot (example drop-in):
+   ```bash
+   # as root / with sudo
+   printf '%s\n' \
+     'opc ALL=(root) NOPASSWD: /usr/bin/mkdir -p /usr/share/nginx/html/AND_WORLD' \
+     'opc ALL=(root) NOPASSWD: /usr/bin/rsync -a --delete /home/opc/and_world_dist/ /usr/share/nginx/html/AND_WORLD/' \
+     'opc ALL=(root) NOPASSWD: /usr/bin/chown -R nginx\:nginx /usr/share/nginx/html/AND_WORLD' \
+     'opc ALL=(root) NOPASSWD: /usr/bin/chown -R root\:root /usr/share/nginx/html/AND_WORLD' \
+     | sudo tee /etc/sudoers.d/and-world-deploy
+   sudo chmod 440 /etc/sudoers.d/and-world-deploy
+   ```
+5. Point nginx at `/usr/share/nginx/html` (or alias `/AND_WORLD/` to that folder). After deploy, open `http://<OCI_HOST>/AND_WORLD/`.
+6. For Firebase multiplayer on this host, add the public hostname or IP to Firebase **Authorized domains**, then re-run **Deploy OCI Always Free**.
+
 ## Quick start (local / two tabs)
 
 ```bash
@@ -245,7 +286,7 @@ Presence field `scene` is one of: `park` | `wedding` | `cafe` | `karaoke` | `saj
 | `npm run build` | Typecheck + production build (`base` `/AND_WORLD/` for Pages) |
 | `npm run preview` | Preview production build at `http://localhost:4173/AND_WORLD/` |
 
-Deploy: `.github/workflows/deploy-pages.yml` on every push to `main` (and `workflow_dispatch`).
+Deploy: `.github/workflows/deploy-pages.yml` (GitHub Pages) and `.github/workflows/deploy-oci.yml` (OCI Always Free VM) on every push to `main` (and `workflow_dispatch`).
 
 ## Stack
 

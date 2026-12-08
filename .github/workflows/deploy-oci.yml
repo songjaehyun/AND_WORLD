@@ -1,0 +1,115 @@
+# Deploy production build to an OCI Always Free VM (nginx static files).
+# Uses only free GitHub Actions minutes + your existing Always Free compute —
+# no Object Storage, Container Instances, or other paid OCI services.
+#
+# Required repository secrets:
+#   OCI_HOST              — VM public IP or hostname (e.g. 151.145.78.169)
+#   OCI_USER              — SSH user (e.g. opc)
+#   OCI_SSH_PRIVATE_KEY   — deploy private key (never logged; see README)
+# Optional:
+#   OCI_SSH_PORT          — SSH port (default 22)
+#
+# Build secrets (same as deploy-pages.yml): VITE_FIREBASE_*, VITE_ADMIN_USERNAME,
+# VITE_ADMIN_EMAIL, optional VITE_ROOM_ID.
+#
+# Remote layout: sync to ~/and_world_dist then sudo rsync into
+# /usr/share/nginx/html/AND_WORLD (app base path /AND_WORLD/).
+
+name: Deploy OCI Always Free
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: oci-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    # This repo uses git object-format sha256; older checkout inits as sha1 and fails fetch.
+    env:
+      GIT_DEFAULT_HASH: sha256
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          # Same bake-time secrets as deploy-pages.yml (optional → mock/solo mode).
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_DATABASE_URL: ${{ secrets.VITE_FIREBASE_DATABASE_URL }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_ROOM_ID: ${{ secrets.VITE_ROOM_ID }}
+          VITE_ADMIN_USERNAME: ${{ secrets.VITE_ADMIN_USERNAME }}
+          VITE_ADMIN_EMAIL: ${{ secrets.VITE_ADMIN_EMAIL }}
+
+      - name: Configure SSH
+        env:
+          OCI_SSH_PRIVATE_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_SSH_PORT: ${{ secrets.OCI_SSH_PORT }}
+        run: |
+          set -euo pipefail
+          test -n "${OCI_HOST:-}" || { echo "Missing secret OCI_HOST"; exit 1; }
+          test -n "${OCI_USER:-}" || { echo "Missing secret OCI_USER"; exit 1; }
+          test -n "${OCI_SSH_PRIVATE_KEY:-}" || { echo "Missing secret OCI_SSH_PRIVATE_KEY"; exit 1; }
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          # Write key without echoing it to logs (masking + no set -x).
+          umask 077
+          printf '%s\n' "$OCI_SSH_PRIVATE_KEY" > ~/.ssh/oci_deploy_key
+          chmod 600 ~/.ssh/oci_deploy_key
+          PORT="${OCI_SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$OCI_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          printf '%s\n' \
+            "Host oci-deploy" \
+            "  HostName ${OCI_HOST}" \
+            "  User ${OCI_USER}" \
+            "  Port ${PORT}" \
+            "  IdentityFile ~/.ssh/oci_deploy_key" \
+            "  IdentitiesOnly yes" \
+            "  StrictHostKeyChecking accept-new" \
+            > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Deploy via rsync + sudo sync
+        run: |
+          set -euo pipefail
+          test -d dist || { echo "dist/ missing after build"; exit 1; }
+
+          # Stage under the SSH user's home (no root needed for upload).
+          rsync -az --delete \
+            -e "ssh -F $HOME/.ssh/config" \
+            dist/ \
+            oci-deploy:~/and_world_dist/
+
+          # Promote into nginx docroot with passwordless sudo for this path only.
+          # See README "OCI Always Free deploy" for one-time sudoers / nginx notes.
+          ssh -F "$HOME/.ssh/config" oci-deploy \
+            'set -euo pipefail
+             sudo mkdir -p /usr/share/nginx/html/AND_WORLD
+             sudo rsync -a --delete "$HOME/and_world_dist/" /usr/share/nginx/html/AND_WORLD/
+             sudo chown -R nginx:nginx /usr/share/nginx/html/AND_WORLD 2>/dev/null \
+               || sudo chown -R root:root /usr/share/nginx/html/AND_WORLD'
+
+      - name: Scrub deploy key from runner
+        if: always()
+        run: rm -f ~/.ssh/oci_deploy_key

@@ -1,12 +1,12 @@
 /**
  * Adapter for rewarded ads that grant coins.
  *
- * Stub implementation ships now. Later swap in a real Google AdSense /
- * Google Ad Manager (or AdMob web) rewarded unit without changing call sites.
+ * Live path: Google AdSense H5 Games Ad Placement API (`GoogleRewardedAdProvider`).
+ * Fallback: `StubRewardedAdProvider` when `VITE_ADS_FORCE_STUB` is set or
+ * AdSense client id is missing.
  *
- * TODO(ads): Replace StubRewardedAdProvider with an AdSense/Ad Manager
- * RewardedAdProvider. Keep ad unit IDs in Vite env (e.g. VITE_ADS_*); never
- * hardcode publisher secrets or private keys in the client bundle.
+ * Keep publisher IDs in Vite env (`VITE_ADSENSE_*` / `VITE_ADMOB_*`); never put
+ * private keys in the client bundle. Ad unit / client IDs are public by design.
  */
 export type RewardedAdResult =
   | { status: 'completed' }
@@ -23,6 +23,11 @@ export type RewardedAdShowOptions = {
   onProgress?: (update: RewardedAdProgress) => void;
   /** Abort early (player closed the modal) → treat as dismissed, no grant. */
   signal?: AbortSignal;
+  /**
+   * Ad Placement API: fired when a rewarded creative is ready.
+   * Call `startWatch()` from a direct user click (e.g. 「광고 시청하기」).
+   */
+  onAwaitingWatch?: (startWatch: () => void) => void;
 };
 
 export interface RewardedAdProvider {

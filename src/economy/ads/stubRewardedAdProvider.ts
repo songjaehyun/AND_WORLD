@@ -7,15 +7,12 @@ import { STUB_AD_DURATION_MS } from '../constants';
 
 /**
  * Local stub that simulates a short rewarded creative.
- * No network calls, no AdSense/AdMob SDK — safe for Pages / mock mode.
- *
- * TODO(ads): Exchange this class for a real RewardedAdProvider that loads a
- * Google AdSense / Ad Manager rewarded unit, then resolves `completed` only
- * after the SDK reward callback. Keep unit IDs in env (`VITE_ADS_*`).
+ * No network calls — used when `VITE_ADS_FORCE_STUB=true` or ads IDs are missing.
+ * Production with live IDs uses `GoogleRewardedAdProvider` instead.
  */
 export class StubRewardedAdProvider implements RewardedAdProvider {
   readonly id = 'stub';
-  readonly label = '스텁 광고';
+  readonly label = '테스트 모드 (스텁)';
 
   isAvailable(): boolean {
     return true;

@@ -344,8 +344,13 @@ async function onEarnAd(): Promise<void> {
   await openRewardedAdModal({
     rewardHint: eligibility.reward,
     remainingToday: eligibility.remainingToday,
-    run: async ({ onProgress, signal }) => {
-      const result = await adProvider.showRewarded({ onProgress, signal });
+    providerLabel: adProvider.label,
+    run: async ({ onProgress, signal, onAwaitingWatch }) => {
+      const result = await adProvider.showRewarded({
+        onProgress,
+        signal,
+        onAwaitingWatch,
+      });
       if (result.status === 'completed') return 'completed';
       if (result.status === 'dismissed') return 'dismissed';
       return 'unavailable';
@@ -370,9 +375,10 @@ async function finishEarn(
     }
 
     if (outcome === 'unavailable') {
-      const msg = '광고를 재생할 수 없습니다. 나중에 다시 시도해 주세요.';
+      const msg =
+        '광고 준비 중입니다. 잠시 후 다시 시도해 주세요. (로컬/미승인 사이트는 .env에서 VITE_ADS_FORCE_STUB=true로 테스트 모드)';
       setStatus(msg);
-      showToast(msg);
+      showToast('광고 준비 중 — 잠시 후 다시 시도해 주세요.');
       return;
     }
 

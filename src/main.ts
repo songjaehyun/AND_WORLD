@@ -1,5 +1,8 @@
 import './style.css';
+import { ensureAdsenseLoaded } from './economy/ads';
 import type { AuthSession } from './auth/types';
+
+void ensureAdsenseLoaded();
 import { displayNameFromSession } from './auth/createAuth';
 import { createEconomyClient } from './economy/createEconomy';
 import type { EconomyClient } from './economy/types';

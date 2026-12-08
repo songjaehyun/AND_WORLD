@@ -81,11 +81,38 @@ Production should rely on Firebase Auth + authorized domains + RTDB rules so onl
 
 **Production triage (Pages):** Inspect the deployed `/AND_WORLD/assets/index-*.js` for baked `VITE_ADMIN_EMAIL` / `VITE_ADMIN_USERNAME`. If they already match the Firebase Email/Password admin and Auth authorized domains include `songjaehyun.github.io`, a generic failure was previously hiding either a wrong password or an RTDB rules block on `admins/{uid}` reads — this build surfaces those reasons on the Admin tab.
 
-### Coin earn (rewarded ads stub)
+### Coin earn (rewarded ads)
 
-Regular players tap **광고 보고 코인 받기** on the economy HUD (or shop footer). A short stub “ad” plays; finishing it grants coins into `users/{uid}/economy` (same path as shop). Early close = no coins. Limits: reward amount + daily cap + short cooldown persist on the economy node. Admins already have unlimited coins and do not see the button.
+Regular players tap **광고 보고 코인 받기** on the economy HUD (or shop footer). Finishing a rewarded ad grants coins into `users/{uid}/economy` (same path as shop). Early close = no coins. Limits: **75** coins · daily cap **5** · **45s** cooldown (persisted on the economy node). Admins already have unlimited coins and do not see the button.
 
-The client uses a `RewardedAdProvider` adapter (`StubRewardedAdProvider` today). TODO: swap in Google AdSense / Ad Manager rewarded units via env (`VITE_ADS_*`) — no ad secrets are hardcoded.
+#### Web vs native (important)
+
+AND_WORLD is a **browser** hangout (Vite), not a native Android APK. The **AdMob Mobile Ads SDK cannot run** in a normal tab. Live earn uses:
+
+1. **AdSense site tag** (`ca-pub-…`) in `index.html` for site verification / inventory.
+2. **Google Ad Placement API** (H5 Games Ads) — `adBreak({ type: 'reward' })` — via `GoogleRewardedAdProvider`.
+3. AdMob app / rewarded unit IDs are still configured (`data-admob-rewarded-slot`) for future **WebView** hosts; they do not unlock native SDK fill in desktop Chrome by themselves.
+
+Until AdSense approves `andworld.site` (or H5 Games Ads inventory is ready), the live provider may show **광고 준비 중**. That is expected — coins are **not** granted on no-fill.
+
+#### Env (PC build → OCI `/AND_WORLD/`)
+
+Copy `.env.example` → `.env` on the machine that runs `npm run build`. Vite bakes `VITE_*` at build time.
+
+| Variable | Purpose | Default if unset |
+|----------|---------|------------------|
+| `VITE_ADSENSE_CLIENT` | AdSense client / site tag | `ca-pub-8715935220766558` |
+| `VITE_ADMOB_APP_ID` | AdMob app id (WebView / metadata) | `ca-app-pub-8715935220766558~7525370755` |
+| `VITE_ADMOB_REWARDED_AD_UNIT_ID` | AdMob rewarded unit | `ca-app-pub-8715935220766558/2631749680` |
+| `VITE_ADS_FORCE_STUB` | `true` → always use stub (local earn testing) | off |
+
+**Stub only when** `VITE_ADS_FORCE_STUB=true` (or AdSense client missing after env+fallback). Failed live loads return unavailable — they do **not** silently grant stub coins.
+
+**Local stub testing:** set `VITE_ADS_FORCE_STUB=true`, then `npm run dev`. Dev server also sets `data-adbreak-test="on"` on the AdSense tag so the Placement API can serve test creatives when not forcing stub.
+
+**Redeploy (OCI):** on your PC, ensure `.env` has the ad IDs (or rely on built-in fallbacks), run `npm run build`, upload `dist/` to the nginx host under `/AND_WORLD/`, hard-refresh https://andworld.site. No GitHub Actions required for the OCI host.
+
+Provider code: `src/economy/ads/` (`createRewardedAdProvider`, `GoogleRewardedAdProvider`, `StubRewardedAdProvider`).
 
 ### Stubbed (not in this release)
 
@@ -109,7 +136,7 @@ Without Firebase, presence + chat sync across same-browser tabs via `BroadcastCh
 | Send | Enter while chat focused |
 | Leave chat / close panels / move again | Esc |
 | Shop / Wardrobe | HUD buttons (overlays; hangout stays visible) |
-| Earn coins (players) | **광고 보고 코인 받기** (HUD / shop; stub ad → grant) |
+| Earn coins (players) | **광고 보고 코인 받기** (HUD / shop; rewarded ad → grant) |
 | Wedding codes (admin) | **결혼식 코드** HUD button |
 
 Korean (and other) input is supported in the chat field. Movement pauses while chat, economy panels, or the ad modal are focused.
@@ -261,7 +288,7 @@ Characters, park props, and building meshes are original procedural geometry (no
 src/
   auth/         player signup/login + recovery stub; admin entry wiring
   config/       env + Firebase init
-  economy/      catalog, coins, shop logic, admin gate, rewarded-ad adapter + stub
+  economy/      catalog, coins, shop logic, admin gate, rewarded-ad adapter (AdSense H5 + stub)
   net/          presence + proximity chat (Firebase + mock), scene + roomKey
   rooms/        coded wedding/karaoke room store (Firebase + mock), TTL/caps
   world/        Three.js boot, park, interiors, characters, overlays, scenes

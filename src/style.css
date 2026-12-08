@@ -581,6 +581,36 @@ body {
   line-height: 1.4;
 }
 
+.rewarded-ad-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.rewarded-ad-modal__watch {
+  min-width: 9rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid rgba(126, 168, 150, 0.55);
+  background: rgba(126, 168, 150, 0.22);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rewarded-ad-modal__watch:hover:not(:disabled) {
+  border-color: rgba(126, 168, 150, 0.85);
+  background: rgba(126, 168, 150, 0.32);
+}
+
+.rewarded-ad-modal__watch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .rewarded-ad-modal__close {
   min-width: 9rem;
   padding: 0.5rem 0.9rem;

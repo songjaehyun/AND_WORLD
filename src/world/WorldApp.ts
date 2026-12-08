@@ -28,6 +28,11 @@ import {
   showCafeMenu,
 } from '../ui/cafeMenu';
 import {
+  hideSitAction,
+  setSitAction,
+  wireSitAction,
+} from '../ui/sitAction';
+import {
   PLAYER_RADIUS,
   PLAYER_SPEED,
   SPAWN,
@@ -136,16 +141,21 @@ export class WorldApp {
   private seats: SeatDef[] = buildSeatRegistry();
   private seated = false;
   private currentSeat: SeatDef | null = null;
+  /** Nearest seat while standing — used by the proximity 「앉기」 button. */
+  private nearbySeat: SeatDef | null = null;
   /** Ignore stick/WASD briefly after sitting so mobile stick doesn't fight sit. */
   private sitGraceUntil = 0;
   private sitLerpFrom: { x: number; z: number } | null = null;
   private sitLerpT = 1;
+  /** Brief lockout so stand → sit doesn't instantly re-trigger on the same seat. */
+  private sitButtonCooldownUntil = 0;
 
   private unsubPlayers: (() => void) | null = null;
   private unsubChat: (() => void) | null = null;
   private unsubFocus: (() => void) | null = null;
   private unsubKeys: (() => void) | null = null;
   private unsubJoystick: (() => void) | null = null;
+  private unsubSitAction: (() => void) | null = null;
   private raf = 0;
   private running = false;
 
@@ -217,6 +227,12 @@ export class WorldApp {
     this.unsubKeys = wireMovementKeys();
     const shell = document.querySelector<HTMLElement>('#shell') ?? this.container;
     this.unsubJoystick = wireMobileJoystick(shell);
+    this.unsubSitAction = wireSitAction({
+      onSit: () => {
+        if (this.nearbySeat) this.sitOn(this.nearbySeat);
+      },
+      onStand: () => this.standUp(),
+    });
     this.unsubFocus = onChatFocusChange((focused) => {
       this.chatFocused = focused;
       this.proximityTarget = focused ? 0.55 : 0;
@@ -579,6 +595,7 @@ export class WorldApp {
       this.refreshNearbyChat();
     }
 
+    this.updateSitActionUi();
     this.checkDoors();
     this.projectOverlays();
   }
@@ -611,6 +628,9 @@ export class WorldApp {
   }
 
   private checkDoors(): void {
+    // Sitting uses proximity buttons — skip door prompts while seated.
+    if (this.seated) return;
+
     if (
       isDoorPromptOpen() ||
       isSajuPanelOpen() ||
@@ -629,26 +649,7 @@ export class WorldApp {
       return;
     }
 
-    // While seated: offer stand-up prompt (WASD/stick also stands after grace).
-    if (this.seated && this.currentSeat) {
-      const key = `stand:${this.currentSeat.id}`;
-      if (this.lastPromptKey === key) return;
-      this.lastPromptKey = key;
-      showDoorPrompt({
-        message: '일어서시겠습니까?',
-        onChoose: (choice) => {
-          this.promptCooldownUntil = performance.now() + 500;
-          if (choice === 'yes') this.standUp();
-          // 아니오: keep lastPromptKey so we don't loop; stick/WASD still stands.
-        },
-      });
-      return;
-    }
-
     if (this.currentScene === 'park') {
-      // Park benches before building doors.
-      if (this.trySeatPrompt()) return;
-
       let nearDoor: BuildingDef | null = null;
       for (const b of BUILDINGS) {
         const dist = Math.hypot(
@@ -714,7 +715,7 @@ export class WorldApp {
       }
     }
 
-    // Cafe: order at the counter (before seats / exit).
+    // Cafe: order at the counter (before exit).
     if (this.currentScene === 'cafe') {
       const counterDist = Math.hypot(
         this.localPos.x - CAFE_COUNTER_WORLD.x,
@@ -742,9 +743,6 @@ export class WorldApp {
       }
     }
 
-    // Interior seats (wedding / cafe / karaoke) before exit door.
-    if (this.trySeatPrompt()) return;
-
     const b = BUILDINGS.find((x) => x.id === this.currentScene);
     if (!b) return;
     const dist = Math.hypot(
@@ -765,55 +763,65 @@ export class WorldApp {
           }
         },
       });
-    } else if (!this.lastPromptKey?.startsWith('sit:')) {
+    } else {
       this.lastPromptKey = null;
     }
   }
 
-  private trySeatPrompt(): boolean {
+  /** Proximity 「앉기」 / 「일어서기」 button — no yes/no modal. */
+  private updateSitActionUi(): void {
+    const blocked =
+      this.doorBusy ||
+      isDoorPromptOpen() ||
+      isSajuPanelOpen() ||
+      isCafeMenuOpen() ||
+      isBlockingOverlayOpen() ||
+      isWeddingAdminPanelOpen();
+
+    if (blocked) {
+      hideSitAction();
+      return;
+    }
+
+    if (this.seated) {
+      this.nearbySeat = this.currentSeat;
+      setSitAction('stand');
+      return;
+    }
+
+    if (performance.now() < this.sitButtonCooldownUntil) {
+      this.nearbySeat = null;
+      hideSitAction();
+      return;
+    }
+
     const seat = findNearestSeat(
       this.seats,
       this.currentScene,
       this.localPos.x,
       this.localPos.z,
     );
-    if (!seat) {
-      if (this.lastPromptKey?.startsWith('sit:')) this.lastPromptKey = null;
-      return false;
-    }
-    const key = `sit:${seat.id}`;
-    if (this.lastPromptKey === key) return true;
-    this.lastPromptKey = key;
-    showDoorPrompt({
-      message: '앉으시겠습니까?',
-      onChoose: (choice) => {
-        this.promptCooldownUntil = performance.now() + 500;
-        if (choice === 'yes') {
-          this.sitOn(seat);
-        }
-      },
-    });
-    return true;
+    this.nearbySeat = seat;
+    if (seat) setSitAction('sit');
+    else hideSitAction();
   }
 
   private sitOn(seat: SeatDef): void {
     this.seated = true;
     this.currentSeat = seat;
+    this.nearbySeat = seat;
     this.sitLerpFrom = { x: this.localPos.x, z: this.localPos.z };
     this.sitLerpT = 0;
     this.sitGraceUntil = performance.now() + 650;
-    this.lastPromptKey = null;
     clearMovementKeys();
     if (this.local) setCharacterSeated(this.local, true, seat.yaw);
     this.presence.publishPosition(seat.x, seat.z);
     this.presence.publishSeated(true, seat.yaw);
-    // Offer stand prompt after a short beat (grace + settle).
-    this.promptCooldownUntil = performance.now() + 700;
+    setSitAction('stand');
   }
 
   private standUp(): void {
     if (!this.seated) return;
-    const seatId = this.currentSeat?.id;
     this.seated = false;
     this.currentSeat = null;
     this.sitLerpFrom = null;
@@ -821,10 +829,10 @@ export class WorldApp {
     if (this.local) setCharacterSeated(this.local, false);
     this.presence.publishSeated(false);
     this.presence.publishPosition(this.localPos.x, this.localPos.z);
-    hideDoorPrompt();
-    this.promptCooldownUntil = performance.now() + 600;
-    // Avoid instant re-sit on the same cushion.
-    this.lastPromptKey = seatId ? `sit:${seatId}` : null;
+    // Avoid instant re-sit on the same cushion after tapping 일어서기.
+    this.sitButtonCooldownUntil = performance.now() + 450;
+    this.nearbySeat = null;
+    hideSitAction();
   }
 
   private beginEnter(b: BuildingDef): void {
@@ -940,9 +948,11 @@ export class WorldApp {
   private forceStandQuiet(): void {
     this.seated = false;
     this.currentSeat = null;
+    this.nearbySeat = null;
     this.sitLerpFrom = null;
     this.sitLerpT = 1;
     if (this.local) setCharacterSeated(this.local, false);
+    hideSitAction();
   }
 
   private applySceneVisuals(sceneId: SceneId): void {
@@ -1037,9 +1047,12 @@ export class WorldApp {
     this.unsubKeys?.();
     this.unsubJoystick?.();
     this.unsubJoystick = null;
+    this.unsubSitAction?.();
+    this.unsubSitAction = null;
     hideDoorPrompt();
     hideSajuPanel();
     hideCafeMenu();
+    hideSitAction();
     this.overlays.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

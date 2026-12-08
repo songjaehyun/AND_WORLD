@@ -268,6 +268,49 @@ export class WorldApp {
     this.presence.publishPosition(x, z);
   }
 
+  /** Dev/demo helper: enter an open building (or park exit). */
+  debugEnterScene(sceneId: SceneId, roomKey: string | null = null): void {
+    if (sceneId === DEFAULT_SCENE) {
+      const b = BUILDINGS.find((x) => x.id === this.currentScene);
+      if (b) this.exitBuilding(b);
+      return;
+    }
+    const b = BUILDINGS.find((x) => x.id === sceneId);
+    if (!b) return;
+    this.enterBuilding(b, roomKey);
+  }
+
+  /** Dev/demo helper: place near a seat in the current scene. */
+  debugGoToSeat(index = 0): void {
+    const inScene = this.seats.filter((s) => s.scene === this.currentScene);
+    const seat = inScene[index] ?? inScene[0];
+    if (!seat) return;
+    this.standUp();
+    this.localPos = { x: seat.x + 8, z: seat.z + 8 };
+    if (this.local) {
+      setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
+    }
+    this.presence.publishPosition(this.localPos.x, this.localPos.z);
+    this.lastPromptKey = null;
+    this.promptCooldownUntil = 0;
+  }
+
+  /** Dev/demo helper: stand in front of the cafe counter. */
+  debugGoToCafeCounter(): void {
+    if (this.currentScene !== 'cafe') this.debugEnterScene('cafe');
+    this.standUp();
+    this.localPos = {
+      x: CAFE_COUNTER_WORLD.x,
+      z: CAFE_COUNTER_WORLD.z - 10,
+    };
+    if (this.local) {
+      setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
+    }
+    this.presence.publishPosition(this.localPos.x, this.localPos.z);
+    this.lastPromptKey = null;
+    this.promptCooldownUntil = 0;
+  }
+
   private spawnLocal(me: PlayerState): void {
     const equipped = me.equipped ?? emptyLoadout();
     this.local = createCharacter(me.color, me.name, equipped);

@@ -13,6 +13,7 @@ import type { ChatClient } from './net/chatTypes';
 import type { PresenceClient } from './net/types';
 import { showChatDock, wireChatDock } from './ui/chatDock';
 import { hideAuthScreen, wireAuthScreen } from './ui/authScreen';
+import { wireCafeMenu } from './ui/cafeMenu';
 import { wireEconomyPanels } from './ui/economyPanels';
 import { wireWeddingAdminPanel } from './ui/weddingAdminPanel';
 import { hideJoinScreen, setPlayerCount, showHud } from './ui/shell';
@@ -22,6 +23,7 @@ let chat: ChatClient | null = null;
 let economy: EconomyClient | null = null;
 let codedRooms: CodedRoomStore | null = null;
 let unsubEconomyUi: (() => void) | null = null;
+let unsubCafeMenu: (() => void) | null = null;
 let unsubWeddingAdmin: (() => void) | null = null;
 
 async function enterWorld(session: AuthSession): Promise<void> {
@@ -62,6 +64,9 @@ async function enterWorld(session: AuthSession): Promise<void> {
     },
   });
 
+  unsubCafeMenu?.();
+  unsubCafeMenu = wireCafeMenu(economy);
+
   unsubWeddingAdmin?.();
   unsubWeddingAdmin = null;
   if (session.kind === 'admin') {
@@ -96,6 +101,7 @@ wireAuthScreen((session) => enterWorld(session));
 
 window.addEventListener('beforeunload', () => {
   unsubEconomyUi?.();
+  unsubCafeMenu?.();
   unsubWeddingAdmin?.();
   void economy?.disconnect();
   void chat?.disconnect();

@@ -5,12 +5,14 @@ import {
   normalizeEquipped,
   normalizeRoomKey,
   normalizeScene,
+  normalizeSeatYaw,
+  normalizeSeated,
   type ConnectionMode,
   type PlayerState,
   type PresenceClient,
 } from './types';
 
-const CHANNEL = 'and-world-presence-v4';
+const CHANNEL = 'and-world-presence-v5';
 const TICK_MS = 400;
 const STALE_MS = 8000;
 
@@ -25,6 +27,8 @@ type WireMessage =
       equipped?: EquippedLoadout;
       scene?: SceneId;
       roomKey?: string | null;
+      seated?: boolean;
+      seatYaw?: number;
     }
   | { type: 'leave'; id: string };
 
@@ -52,6 +56,8 @@ export class MockPresence implements PresenceClient {
       equipped: emptyLoadout(),
       scene: DEFAULT_SCENE,
       roomKey: null,
+      seated: false,
+      seatYaw: 0,
     };
   }
 
@@ -67,6 +73,8 @@ export class MockPresence implements PresenceClient {
       y: spawn.y,
       scene: DEFAULT_SCENE,
       roomKey: null,
+      seated: false,
+      seatYaw: 0,
       updatedAt: Date.now(),
     };
 
@@ -94,6 +102,8 @@ export class MockPresence implements PresenceClient {
       equipped: this.selfState.equipped,
       scene: this.selfState.scene,
       roomKey: this.selfState.roomKey,
+      seated: this.selfState.seated,
+      seatYaw: this.selfState.seatYaw,
     });
     this.emit();
   }
@@ -113,6 +123,8 @@ export class MockPresence implements PresenceClient {
       equipped: this.selfState.equipped,
       scene: this.selfState.scene,
       roomKey: this.selfState.roomKey,
+      seated: this.selfState.seated,
+      seatYaw: this.selfState.seatYaw,
     });
     this.emit();
   }
@@ -124,6 +136,8 @@ export class MockPresence implements PresenceClient {
       ...this.selfState,
       scene,
       roomKey: nextKey,
+      seated: false,
+      seatYaw: 0,
       updatedAt: Date.now(),
     };
     this.broadcast({
@@ -135,6 +149,30 @@ export class MockPresence implements PresenceClient {
       equipped: this.selfState.equipped,
       scene: this.selfState.scene,
       roomKey: this.selfState.roomKey,
+      seated: false,
+      seatYaw: 0,
+    });
+    this.emit();
+  }
+
+  publishSeated(seated: boolean, seatYaw = 0): void {
+    this.selfState = {
+      ...this.selfState,
+      seated,
+      seatYaw: seated ? seatYaw : 0,
+      updatedAt: Date.now(),
+    };
+    this.broadcast({
+      type: 'update',
+      id: this.selfId,
+      x: this.selfState.x,
+      y: this.selfState.y,
+      updatedAt: this.selfState.updatedAt,
+      equipped: this.selfState.equipped,
+      scene: this.selfState.scene,
+      roomKey: this.selfState.roomKey,
+      seated: this.selfState.seated,
+      seatYaw: this.selfState.seatYaw,
     });
     this.emit();
   }
@@ -173,6 +211,8 @@ export class MockPresence implements PresenceClient {
           equipped: normalizeEquipped(p.equipped),
           scene: normalizeScene(p.scene),
           roomKey: normalizeRoomKey(p.roomKey),
+          seated: normalizeSeated(p.seated),
+          seatYaw: normalizeSeatYaw(p.seatYaw),
           isSelf: false,
         });
         this.broadcast({
@@ -198,6 +238,14 @@ export class MockPresence implements PresenceClient {
               msg.roomKey !== undefined
                 ? normalizeRoomKey(msg.roomKey)
                 : existing.roomKey,
+            seated:
+              msg.seated !== undefined
+                ? normalizeSeated(msg.seated)
+                : existing.seated,
+            seatYaw:
+              msg.seatYaw !== undefined
+                ? normalizeSeatYaw(msg.seatYaw)
+                : existing.seatYaw,
           });
         }
         break;

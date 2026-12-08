@@ -676,6 +676,17 @@ body {
   font-size: 0.8rem;
 }
 
+.cafe-menu-balance {
+  margin: 0 0 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cafe-drink-row .catalog-meta {
+  flex: 1;
+}
+
 .side-panel__foot {
   margin-top: auto;
   padding-top: 0.55rem;

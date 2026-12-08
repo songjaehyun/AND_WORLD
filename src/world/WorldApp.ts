@@ -23,6 +23,11 @@ import {
   showSajuPanel,
 } from '../ui/sajuPanel';
 import {
+  hideCafeMenu,
+  isCafeMenuOpen,
+  showCafeMenu,
+} from '../ui/cafeMenu';
+import {
   PLAYER_RADIUS,
   PLAYER_SPEED,
   SPAWN,
@@ -36,6 +41,7 @@ import {
   applyLoadout,
   createCharacter,
   loadoutKey,
+  setCharacterSeated,
   setCharacterWorldPos,
   type CharacterRig,
 } from './createCharacter';
@@ -65,6 +71,13 @@ import {
   type BuildingId,
   type SceneId,
 } from './scenes';
+import {
+  buildSeatRegistry,
+  CAFE_COUNTER_TRIGGER_RADIUS,
+  CAFE_COUNTER_WORLD,
+  findNearestSeat,
+  type SeatDef,
+} from './seats';
 
 type RemoteRig = {
   character: CharacterRig;
@@ -74,6 +87,7 @@ type RemoteRig = {
   loadoutKey: string;
   scene: SceneId;
   roomKey: string | null;
+  seated: boolean;
 };
 
 export type WorldAppOptions = {
@@ -118,6 +132,14 @@ export class WorldApp {
   private promptCooldownUntil = 0;
   private lastPromptKey: string | null = null;
   private doorBusy = false;
+
+  private seats: SeatDef[] = buildSeatRegistry();
+  private seated = false;
+  private currentSeat: SeatDef | null = null;
+  /** Ignore stick/WASD briefly after sitting so mobile stick doesn't fight sit. */
+  private sitGraceUntil = 0;
+  private sitLerpFrom: { x: number; z: number } | null = null;
+  private sitLerpT = 1;
 
   private unsubPlayers: (() => void) | null = null;
   private unsubChat: (() => void) | null = null;
@@ -284,10 +306,12 @@ export class WorldApp {
       const key = loadoutKey(equipped);
       const scene = p.scene ?? DEFAULT_SCENE;
       const roomKey = p.roomKey ?? null;
+      const seated = p.seated === true;
       let rig = this.remotes.get(p.id);
       if (!rig) {
         const character = createCharacter(p.color, p.name, equipped);
         setCharacterWorldPos(character, p.x, p.y);
+        if (seated) setCharacterSeated(character, true, p.seatYaw ?? 0);
         this.scene.add(character.root);
         rig = {
           character,
@@ -297,11 +321,23 @@ export class WorldApp {
           loadoutKey: key,
           scene,
           roomKey,
+          seated,
         };
         this.remotes.set(p.id, rig);
       } else if (rig.loadoutKey !== key) {
         applyLoadout(rig.character, equipped);
         rig.loadoutKey = key;
+      }
+      if (rig.seated !== seated) {
+        setCharacterSeated(
+          rig.character,
+          seated,
+          seated ? (p.seatYaw ?? 0) : undefined,
+        );
+        rig.seated = seated;
+      } else if (seated && typeof p.seatYaw === 'number') {
+        rig.character.facing = p.seatYaw;
+        rig.character.body.rotation.y = p.seatYaw;
       }
       rig.target.x = p.x;
       rig.target.z = p.y;
@@ -391,6 +427,7 @@ export class WorldApp {
       this.chatFocused ||
       isChatInputFocused() ||
       isBlockingOverlayOpen() ||
+      isCafeMenuOpen() ||
       isWeddingAdminPanelOpen() ||
       isDoorPromptOpen() ||
       isSajuPanelOpen() ||
@@ -400,7 +437,28 @@ export class WorldApp {
     let vz = axes.y;
     let moving = false;
 
-    if (vx !== 0 || vz !== 0) {
+    // Finish snap/lerp onto the seat cushion.
+    if (this.seated && this.sitLerpFrom && this.currentSeat && this.sitLerpT < 1) {
+      this.sitLerpT = Math.min(1, this.sitLerpT + dt / 0.35);
+      const t = easeOutCubic(this.sitLerpT);
+      this.localPos.x =
+        this.sitLerpFrom.x + (this.currentSeat.x - this.sitLerpFrom.x) * t;
+      this.localPos.z =
+        this.sitLerpFrom.z + (this.currentSeat.z - this.sitLerpFrom.z) * t;
+      if (this.sitLerpT >= 1) this.sitLerpFrom = null;
+    } else if (this.seated) {
+      // Stick/WASD stands up after a short grace (avoids fighting mobile joystick).
+      const stickMag = Math.hypot(vx, vz);
+      const pastGrace = performance.now() >= this.sitGraceUntil;
+      if (pastGrace && stickMag > 0.55) {
+        this.standUp();
+      } else {
+        vx = 0;
+        vz = 0;
+      }
+    }
+
+    if (!this.seated && (vx !== 0 || vz !== 0)) {
       const len = Math.hypot(vx, vz) || 1;
       vx /= len;
       vz /= len;
@@ -463,7 +521,7 @@ export class WorldApp {
       const nz = cur.z + (rig.target.z - cur.z) * lerpT;
       const dx = rig.target.x - cur.x;
       const dz = rig.target.z - cur.z;
-      const remoteMoving = Math.hypot(dx, dz) > 0.4;
+      const remoteMoving = !rig.seated && Math.hypot(dx, dz) > 0.4;
       setCharacterWorldPos(rig.character, nx, nz);
       animateCharacterWalk(
         rig.character,
@@ -510,7 +568,14 @@ export class WorldApp {
   }
 
   private checkDoors(): void {
-    if (isDoorPromptOpen() || isSajuPanelOpen() || this.doorBusy) return;
+    if (
+      isDoorPromptOpen() ||
+      isSajuPanelOpen() ||
+      isCafeMenuOpen() ||
+      this.doorBusy
+    ) {
+      return;
+    }
     if (performance.now() < this.promptCooldownUntil) return;
     if (
       this.chatFocused ||
@@ -521,7 +586,26 @@ export class WorldApp {
       return;
     }
 
+    // While seated: offer stand-up prompt (WASD/stick also stands after grace).
+    if (this.seated && this.currentSeat) {
+      const key = `stand:${this.currentSeat.id}`;
+      if (this.lastPromptKey === key) return;
+      this.lastPromptKey = key;
+      showDoorPrompt({
+        message: '일어서시겠습니까?',
+        onChoose: (choice) => {
+          this.promptCooldownUntil = performance.now() + 500;
+          if (choice === 'yes') this.standUp();
+          // 아니오: keep lastPromptKey so we don't loop; stick/WASD still stands.
+        },
+      });
+      return;
+    }
+
     if (this.currentScene === 'park') {
+      // Park benches before building doors.
+      if (this.trySeatPrompt()) return;
+
       let nearDoor: BuildingDef | null = null;
       for (const b of BUILDINGS) {
         const dist = Math.hypot(
@@ -587,6 +671,37 @@ export class WorldApp {
       }
     }
 
+    // Cafe: order at the counter (before seats / exit).
+    if (this.currentScene === 'cafe') {
+      const counterDist = Math.hypot(
+        this.localPos.x - CAFE_COUNTER_WORLD.x,
+        this.localPos.z - CAFE_COUNTER_WORLD.z,
+      );
+      if (counterDist <= CAFE_COUNTER_TRIGGER_RADIUS) {
+        const key = 'cafe:menu';
+        if (this.lastPromptKey === key) return;
+        this.lastPromptKey = key;
+        showDoorPrompt({
+          message: '카페 메뉴를 보시겠습니까?',
+          onChoose: (choice) => {
+            this.promptCooldownUntil = performance.now() + 500;
+            if (choice === 'yes') {
+              showCafeMenu({
+                onClose: () => {
+                  this.promptCooldownUntil = performance.now() + 700;
+                  this.lastPromptKey = 'cafe:menu';
+                },
+              });
+            }
+          },
+        });
+        return;
+      }
+    }
+
+    // Interior seats (wedding / cafe / karaoke) before exit door.
+    if (this.trySeatPrompt()) return;
+
     const b = BUILDINGS.find((x) => x.id === this.currentScene);
     if (!b) return;
     const dist = Math.hypot(
@@ -607,9 +722,66 @@ export class WorldApp {
           }
         },
       });
-    } else {
+    } else if (!this.lastPromptKey?.startsWith('sit:')) {
       this.lastPromptKey = null;
     }
+  }
+
+  private trySeatPrompt(): boolean {
+    const seat = findNearestSeat(
+      this.seats,
+      this.currentScene,
+      this.localPos.x,
+      this.localPos.z,
+    );
+    if (!seat) {
+      if (this.lastPromptKey?.startsWith('sit:')) this.lastPromptKey = null;
+      return false;
+    }
+    const key = `sit:${seat.id}`;
+    if (this.lastPromptKey === key) return true;
+    this.lastPromptKey = key;
+    showDoorPrompt({
+      message: '앉으시겠습니까?',
+      onChoose: (choice) => {
+        this.promptCooldownUntil = performance.now() + 500;
+        if (choice === 'yes') {
+          this.sitOn(seat);
+        }
+      },
+    });
+    return true;
+  }
+
+  private sitOn(seat: SeatDef): void {
+    this.seated = true;
+    this.currentSeat = seat;
+    this.sitLerpFrom = { x: this.localPos.x, z: this.localPos.z };
+    this.sitLerpT = 0;
+    this.sitGraceUntil = performance.now() + 650;
+    this.lastPromptKey = null;
+    clearMovementKeys();
+    if (this.local) setCharacterSeated(this.local, true, seat.yaw);
+    this.presence.publishPosition(seat.x, seat.z);
+    this.presence.publishSeated(true, seat.yaw);
+    // Offer stand prompt after a short beat (grace + settle).
+    this.promptCooldownUntil = performance.now() + 700;
+  }
+
+  private standUp(): void {
+    if (!this.seated) return;
+    const seatId = this.currentSeat?.id;
+    this.seated = false;
+    this.currentSeat = null;
+    this.sitLerpFrom = null;
+    this.sitLerpT = 1;
+    if (this.local) setCharacterSeated(this.local, false);
+    this.presence.publishSeated(false);
+    this.presence.publishPosition(this.localPos.x, this.localPos.z);
+    hideDoorPrompt();
+    this.promptCooldownUntil = performance.now() + 600;
+    // Avoid instant re-sit on the same cushion.
+    this.lastPromptKey = seatId ? `sit:${seatId}` : null;
   }
 
   private beginEnter(b: BuildingDef): void {
@@ -689,6 +861,8 @@ export class WorldApp {
   }
 
   private enterBuilding(b: BuildingDef, roomKey: string | null): void {
+    this.forceStandQuiet();
+    hideCafeMenu();
     this.localPos = { x: b.interiorSpawn.x, z: b.interiorSpawn.z };
     if (this.local) setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
     // Camera from the exit side looking into the room (altar / stage / counter).
@@ -704,6 +878,8 @@ export class WorldApp {
   }
 
   private exitBuilding(b: BuildingDef): void {
+    this.forceStandQuiet();
+    hideCafeMenu();
     this.localPos = { x: b.exitSpawn.x, z: b.exitSpawn.z };
     if (this.local) setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
     this.camera.position.set(this.localPos.x, 220, this.localPos.z + 250);
@@ -715,6 +891,15 @@ export class WorldApp {
     this.setSceneHud(DEFAULT_SCENE, null);
     this.syncRemotes(this.players);
     this.refreshNearbyChat();
+  }
+
+  /** Clear local sit state without an extra presence publish (scene publish already stands). */
+  private forceStandQuiet(): void {
+    this.seated = false;
+    this.currentSeat = null;
+    this.sitLerpFrom = null;
+    this.sitLerpT = 1;
+    if (this.local) setCharacterSeated(this.local, false);
   }
 
   private applySceneVisuals(sceneId: SceneId): void {
@@ -811,6 +996,7 @@ export class WorldApp {
     this.unsubJoystick = null;
     hideDoorPrompt();
     hideSajuPanel();
+    hideCafeMenu();
     this.overlays.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -819,4 +1005,8 @@ export class WorldApp {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
 }

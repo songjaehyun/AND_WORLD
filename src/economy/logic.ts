@@ -1,3 +1,4 @@
+import { getCafeDrink } from './cafeMenu';
 import { getItem } from './catalog';
 import {
   AD_COOLDOWN_MS,
@@ -10,6 +11,7 @@ import {
   type AdEarnEligibility,
   type AdEarnState,
   type AdRewardResult,
+  type CafePurchaseResult,
   type CosmeticSlot,
   type EconomySnapshot,
   type EquipResult,
@@ -154,6 +156,25 @@ export function applyPurchase(
       : Math.max(0, state.coins - item.price),
   };
   return { ok: true, state: next };
+}
+
+/** Deduct coins for a cafe drink without touching owned cosmetics. */
+export function applyCafePurchase(
+  state: EconomySnapshot,
+  drinkId: string,
+): CafePurchaseResult {
+  const drink = getCafeDrink(drinkId);
+  if (!drink) return { ok: false, reason: 'unknown_item' };
+  if (!state.isAdmin && state.coins < drink.price) {
+    return { ok: false, reason: 'not_enough_coins' };
+  }
+  const next: EconomySnapshot = {
+    ...state,
+    coins: state.isAdmin
+      ? state.coins
+      : Math.max(0, state.coins - drink.price),
+  };
+  return { ok: true, state: next, drinkId };
 }
 
 export function applyEquip(

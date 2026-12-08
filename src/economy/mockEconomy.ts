@@ -1,6 +1,7 @@
 import { MOCK_ECONOMY_STORAGE_PREFIX } from './constants';
 import {
   applyAdReward,
+  applyCafePurchase,
   applyEquip,
   applyPurchase,
   checkAdEarnEligibility,
@@ -13,6 +14,7 @@ import {
   normalizeLoadout,
   type AdEarnEligibility,
   type AdRewardResult,
+  type CafePurchaseResult,
   type CosmeticSlot,
   type EconomyClient,
   type EconomySnapshot,
@@ -68,6 +70,16 @@ export class MockEconomy implements EconomyClient {
 
   async purchase(itemId: string): Promise<PurchaseResult> {
     const result = applyPurchase(this.state, itemId);
+    if (result.ok) {
+      this.state = result.state;
+      persist(this.selfId, this.state);
+      this.emit();
+    }
+    return result;
+  }
+
+  async buyCafeDrink(drinkId: string): Promise<CafePurchaseResult> {
+    const result = applyCafePurchase(this.state, drinkId);
     if (result.ok) {
       this.state = result.state;
       persist(this.selfId, this.state);

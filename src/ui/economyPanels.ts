@@ -401,7 +401,7 @@ function setStatus(text: string): void {
   }, 3200);
 }
 
-function showToast(text: string): void {
+export function showToast(text: string): void {
   let toast = document.querySelector<HTMLElement>('#economy-toast');
   if (!toast) {
     toast = document.createElement('div');

@@ -17,6 +17,8 @@ import {
   normalizeEquipped,
   normalizeRoomKey,
   normalizeScene,
+  normalizeSeatYaw,
+  normalizeSeated,
   type ConnectionMode,
   type PlayerState,
   type PresenceClient,
@@ -30,6 +32,8 @@ interface DbPlayer {
   equipped?: EquippedLoadout;
   scene?: string;
   roomKey?: string | null;
+  seated?: boolean;
+  seatYaw?: number;
   updatedAt?: object | number;
 }
 
@@ -56,6 +60,8 @@ export class FirebasePresence implements PresenceClient {
       equipped: emptyLoadout(),
       scene: DEFAULT_SCENE,
       roomKey: null,
+      seated: false,
+      seatYaw: 0,
     };
   }
 
@@ -90,6 +96,8 @@ export class FirebasePresence implements PresenceClient {
       y: spawn.y,
       scene: DEFAULT_SCENE,
       roomKey: null,
+      seated: false,
+      seatYaw: 0,
       updatedAt: Date.now(),
     };
 
@@ -102,6 +110,8 @@ export class FirebasePresence implements PresenceClient {
       equipped: this.selfState.equipped,
       scene: this.selfState.scene,
       roomKey: null,
+      seated: false,
+      seatYaw: 0,
     };
 
     await set(playerRef, { ...payload, updatedAt: serverTimestamp() });
@@ -123,6 +133,8 @@ export class FirebasePresence implements PresenceClient {
             equipped: normalizeEquipped(row.equipped),
             scene: normalizeScene(row.scene),
             roomKey: normalizeRoomKey(row.roomKey),
+            seated: normalizeSeated(row.seated),
+            seatYaw: normalizeSeatYaw(row.seatYaw),
             updatedAt:
               typeof row.updatedAt === 'number' ? row.updatedAt : Date.now(),
             isSelf: id === this.selfId,
@@ -181,6 +193,9 @@ export class FirebasePresence implements PresenceClient {
       ...this.selfState,
       scene,
       roomKey: nextKey,
+      // Leaving / entering a space always stands the player.
+      seated: false,
+      seatYaw: 0,
       updatedAt: Date.now(),
     };
     const fb = getFirebaseOrNull();
@@ -189,6 +204,28 @@ export class FirebasePresence implements PresenceClient {
     void update(playerRef, {
       scene,
       roomKey: nextKey,
+      seated: false,
+      seatYaw: 0,
+      updatedAt: serverTimestamp(),
+    });
+    this.emit();
+  }
+
+  publishSeated(seated: boolean, seatYaw = 0): void {
+    this.selfState = {
+      ...this.selfState,
+      seated,
+      seatYaw: seated ? seatYaw : 0,
+      updatedAt: Date.now(),
+    };
+    const fb = getFirebaseOrNull();
+    if (!fb) return;
+    const playerRef = ref(fb.db, `rooms/${roomId()}/players/${this.selfId}`);
+    void update(playerRef, {
+      seated,
+      seatYaw: seated ? seatYaw : 0,
+      x: this.selfState.x,
+      y: this.selfState.y,
       updatedAt: serverTimestamp(),
     });
     this.emit();

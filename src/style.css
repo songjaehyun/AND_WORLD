@@ -683,22 +683,6 @@ body {
   color: var(--ink);
 }
 
-/* Cafe rows have meta + button only (no swatch) — avoid shop's 3-col grid. */
-.cafe-drink-row {
-  grid-template-columns: 1fr auto;
-}
-
-.cafe-drink-row .catalog-meta {
-  flex: 1;
-  min-width: 0;
-}
-
-.cafe-drink-row .catalog-meta strong,
-.cafe-drink-row .catalog-meta span {
-  overflow-wrap: anywhere;
-  word-break: keep-all;
-}
-
 .side-panel__foot {
   margin-top: auto;
   padding-top: 0.55rem;
@@ -731,6 +715,22 @@ body {
   align-items: center;
   padding: 0.45rem 0.2rem;
   border-bottom: 1px solid rgba(127, 158, 134, 0.12);
+}
+
+/* Cafe rows have meta + button only (no swatch) — beat shop's 3-col grid. */
+.catalog-row.cafe-drink-row {
+  grid-template-columns: 1fr auto;
+}
+
+.catalog-row.cafe-drink-row .catalog-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.catalog-row.cafe-drink-row .catalog-meta strong,
+.catalog-row.cafe-drink-row .catalog-meta span {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
 .catalog-row.is-equipped {

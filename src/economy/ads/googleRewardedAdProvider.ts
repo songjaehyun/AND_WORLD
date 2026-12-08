@@ -18,6 +18,10 @@ const LOAD_TIMEOUT_MS = 16_000;
  *
  * Credits must only be granted when `adViewed` fires (full watch). Early close
  * → `adDismissed` → no coins.
+ *
+ * Important: `adBreak()` must run in the same user-gesture turn as the click.
+ * Do not `await` network/script load before calling it, or Google returns
+ * `ignored` / no-fill and the UI looked like a vanishing modal.
  */
 export class GoogleRewardedAdProvider implements RewardedAdProvider {
   readonly id = 'google-h5-placement';
@@ -33,16 +37,17 @@ export class GoogleRewardedAdProvider implements RewardedAdProvider {
     return Boolean(this.config.adsenseClient) && isAdPlacementApiReady();
   }
 
-  async showRewarded(
+  showRewarded(
     options: RewardedAdShowOptions = {},
   ): Promise<RewardedAdResult> {
-    await ensureAdsenseLoaded();
+    // Kick load in background — never await before adBreak (user-gesture).
+    void ensureAdsenseLoaded();
 
     if (!isAdPlacementApiReady()) {
-      return {
+      return Promise.resolve({
         status: 'unavailable',
-        reason: 'Ad Placement API를 불러오지 못했습니다.',
-      };
+        reason: '광고를 불러오지 못했습니다. 광고 스크립트가 준비되지 않았습니다.',
+      });
     }
 
     options.onProgress?.({
@@ -72,11 +77,13 @@ export class GoogleRewardedAdProvider implements RewardedAdProvider {
       const timer = window.setTimeout(() => {
         finish({
           status: 'unavailable',
-          reason: '광고 준비 중 — 잠시 후 다시 시도해 주세요.',
+          reason:
+            '광고를 불러오지 못했습니다. 광고 계정이 검토 중이거나 이 사이트에 인벤토리가 없을 수 있습니다.',
         });
       }, LOAD_TIMEOUT_MS);
 
       try {
+        // Must stay synchronous with the player click that opened earn.
         window.adBreak!({
           type: 'reward',
           name: 'earn_coins',
@@ -143,13 +150,14 @@ function describeBreakStatus(status: string): string {
     case 'notReady':
     case 'timeout':
     case 'noAdPreloaded':
+      return '광고를 불러오지 못했습니다. 광고 계정이 검토 중이거나 인벤토리가 아직 없을 수 있습니다.';
     case 'frequencyCapped':
-      return '광고 준비 중 — 잠시 후 다시 시도해 주세요.';
+      return '광고 시청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.';
     case 'ignored':
-      return '지금은 광고를 표시할 수 없습니다.';
+      return '광고를 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 눌러 주세요.';
     case 'error':
       return '광고를 불러오는 중 오류가 발생했습니다.';
     default:
-      return '광고 준비 중 / 인벤토리 없음 — 나중에 다시 시도해 주세요.';
+      return '광고를 불러오지 못했습니다. AdMob/AdSense 앱이 「검토 필요」 상태이거나 이 도메인에 리워드 인벤토리가 없을 수 있습니다.';
   }
 }

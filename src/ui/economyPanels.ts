@@ -345,40 +345,38 @@ async function onEarnAd(): Promise<void> {
     rewardHint: eligibility.reward,
     remainingToday: eligibility.remainingToday,
     providerLabel: adProvider.label,
-    run: async ({ onProgress, signal, onAwaitingWatch }) => {
-      const result = await adProvider.showRewarded({
+    run: ({ onProgress, signal, onAwaitingWatch }) =>
+      adProvider.showRewarded({
         onProgress,
         signal,
         onAwaitingWatch,
-      });
-      if (result.status === 'completed') return 'completed';
-      if (result.status === 'dismissed') return 'dismissed';
-      return 'unavailable';
-    },
+      }),
     onClosed: (outcome) => {
       void finishEarn(outcome);
     },
   });
 }
 
-async function finishEarn(
-  outcome: 'completed' | 'dismissed' | 'unavailable',
-): Promise<void> {
+async function finishEarn(outcome: {
+  status: 'completed' | 'dismissed' | 'unavailable';
+  reason?: string;
+}): Promise<void> {
   try {
     if (!economy) return;
 
-    if (outcome === 'dismissed') {
+    if (outcome.status === 'dismissed') {
       const msg = '광고를 끝까지 보지 않아 코인이 지급되지 않았습니다.';
       setStatus(msg);
       showToast(msg);
       return;
     }
 
-    if (outcome === 'unavailable') {
+    if (outcome.status === 'unavailable') {
       const msg =
-        '광고 준비 중입니다. 잠시 후 다시 시도해 주세요. (로컬/미승인 사이트는 .env에서 VITE_ADS_FORCE_STUB=true로 테스트 모드)';
+        outcome.reason ??
+        '광고를 불러오지 못했습니다. AdMob 앱이 검토 중이면 인벤토리가 비어 있을 수 있습니다.';
       setStatus(msg);
-      showToast('광고 준비 중 — 잠시 후 다시 시도해 주세요.');
+      showToast(msg);
       return;
     }
 

@@ -93,7 +93,22 @@ AND_WORLD is a **browser** hangout (Vite), not a native Android APK. The **AdMob
 2. **Google Ad Placement API** (H5 Games Ads) — `adBreak({ type: 'reward' })` — via `GoogleRewardedAdProvider`.
 3. AdMob app / rewarded unit IDs are still configured (`data-admob-rewarded-slot`) for future **WebView** hosts; they do not unlock native SDK fill in desktop Chrome by themselves.
 
-Until AdSense approves `andworld.site` (or H5 Games Ads inventory is ready), the live provider may show **광고 준비 중**. That is expected — coins are **not** granted on no-fill.
+#### If the modal says「광고를 불러오지 못했습니다」(expected while under review)
+
+Live fill needs Google to approve the property. Common today:
+
+1. **AdMob app status =「검토 필요」** — rewarded / H5 inventory is often empty until review finishes. The game must **not** credit coins; the modal stays open with **다시 시도** / **닫기**.
+2. **AdSense site** for `andworld.site` — add the site, place the site tag (already in `index.html`), wait for approval / ads.txt if required.
+3. **H5 Games Ads** — in AdSense, enable HTML5 games ads / Ad Placement for the site when available.
+
+Until approval, either wait, or for **local/PC earn testing only**:
+
+```bash
+# .env
+VITE_ADS_FORCE_STUB=true
+```
+
+Then rebuild. Stub simulates a short watch and grants 75 coins — **never** silent-fallback on production live no-fill.
 
 #### Env (PC build → OCI `/AND_WORLD/`)
 
@@ -106,11 +121,20 @@ Copy `.env.example` → `.env` on the machine that runs `npm run build`. Vite ba
 | `VITE_ADMOB_REWARDED_AD_UNIT_ID` | AdMob rewarded unit | `ca-app-pub-8715935220766558/2631749680` |
 | `VITE_ADS_FORCE_STUB` | `true` → always use stub (local earn testing) | off |
 
-**Stub only when** `VITE_ADS_FORCE_STUB=true` (or AdSense client missing after env+fallback). Failed live loads return unavailable — they do **not** silently grant stub coins.
+**Stub only when** `VITE_ADS_FORCE_STUB=true` (or AdSense client missing after env+fallback). Failed live loads stay in the modal with a Korean error — they do **not** vanish and do **not** silently grant stub coins.
 
-**Local stub testing:** set `VITE_ADS_FORCE_STUB=true`, then `npm run dev`. Dev server also sets `data-adbreak-test="on"` on the AdSense tag so the Placement API can serve test creatives when not forcing stub.
+**Local stub testing:** set `VITE_ADS_FORCE_STUB=true`, then `npm run dev` / rebuild. Dev server also sets `data-adbreak-test="on"` on the AdSense tag for Placement API test creatives when not forcing stub.
 
-**Redeploy (OCI):** on your PC, ensure `.env` has the ad IDs (or rely on built-in fallbacks), run `npm run build`, upload `dist/` to the nginx host under `/AND_WORLD/`, hard-refresh https://andworld.site. No GitHub Actions required for the OCI host.
+**Pull + redeploy (OCI):**
+
+```bash
+git fetch origin
+git checkout cursor/rewarded-ads-web-e4fe
+git pull origin cursor/rewarded-ads-web-e4fe
+# optional: VITE_ADS_FORCE_STUB=true in .env while AdMob is「검토 필요」
+npm run build
+# upload dist/ to nginx /AND_WORLD/, hard-refresh https://andworld.site
+```
 
 Provider code: `src/economy/ads/` (`createRewardedAdProvider`, `GoogleRewardedAdProvider`, `StubRewardedAdProvider`).
 

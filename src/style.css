@@ -581,6 +581,26 @@ body {
   line-height: 1.4;
 }
 
+.rewarded-ad-modal__error {
+  margin: 0 0 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #f0c9a8;
+  text-align: left;
+}
+
+.rewarded-ad-modal__stage.is-error {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(180, 90, 70, 0.28), transparent 55%),
+    linear-gradient(140deg, #1a1713, #2a1c18);
+}
+
+.rewarded-ad-modal__stage.is-error .rewarded-ad-modal__pulse {
+  animation: none;
+  opacity: 0.35;
+  background: rgba(180, 90, 70, 0.25);
+}
+
 .rewarded-ad-modal__actions {
   display: flex;
   flex-wrap: wrap;

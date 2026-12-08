@@ -683,8 +683,20 @@ body {
   color: var(--ink);
 }
 
+/* Cafe rows have meta + button only (no swatch) — avoid shop's 3-col grid. */
+.cafe-drink-row {
+  grid-template-columns: 1fr auto;
+}
+
 .cafe-drink-row .catalog-meta {
   flex: 1;
+  min-width: 0;
+}
+
+.cafe-drink-row .catalog-meta strong,
+.cafe-drink-row .catalog-meta span {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
 .side-panel__foot {

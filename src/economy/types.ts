@@ -20,11 +20,22 @@ export interface EquippedLoadout {
   shoes: string | null;
 }
 
+/** Persisted rewarded-ad limits alongside coins (same economy node). */
+export interface AdEarnState {
+  /** Local calendar day key `YYYY-MM-DD`. */
+  dayKey: string;
+  /** Successful grants on `dayKey`. */
+  count: number;
+  /** Epoch ms of last successful grant (0 if never). */
+  lastAt: number;
+}
+
 export interface EconomySnapshot {
   coins: number;
   owned: string[];
   equipped: EquippedLoadout;
   isAdmin: boolean;
+  adEarn: AdEarnState;
 }
 
 export type PurchaseResult =
@@ -35,6 +46,19 @@ export type EquipResult =
   | { ok: true; state: EconomySnapshot }
   | { ok: false; reason: 'not_owned' | 'unknown_item' | 'wrong_slot' };
 
+export type AdEarnBlockReason =
+  | 'admin_unlimited'
+  | 'daily_cap'
+  | 'cooldown';
+
+export type AdEarnEligibility =
+  | { ok: true; reward: number; remainingToday: number }
+  | { ok: false; reason: AdEarnBlockReason; message: string; retryAfterMs?: number };
+
+export type AdRewardResult =
+  | { ok: true; granted: number; state: EconomySnapshot }
+  | { ok: false; reason: AdEarnBlockReason | 'not_completed'; message: string };
+
 export interface EconomyClient {
   readonly selfId: string;
   load(): Promise<EconomySnapshot>;
@@ -42,8 +66,13 @@ export interface EconomyClient {
   subscribe(onChange: (state: EconomySnapshot) => void): () => void;
   purchase(itemId: string): Promise<PurchaseResult>;
   equip(itemId: string | null, slot: CosmeticSlot): Promise<EquipResult>;
-  /** Hook for future ad-reward coin grants — not wired to real ads yet. */
-  requestEarnStub(): Promise<{ granted: number; state: EconomySnapshot } | { granted: 0; reason: string }>;
+  /** Whether the player may start a rewarded ad right now. */
+  getAdEarnEligibility(now?: number): AdEarnEligibility;
+  /**
+   * Credit coins after a RewardedAdProvider reports `completed`.
+   * Call only after the ad finishes — early close must not call this.
+   */
+  grantAdReward(now?: number): Promise<AdRewardResult>;
   disconnect(): Promise<void>;
 }
 

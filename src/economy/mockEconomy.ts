@@ -1,9 +1,18 @@
 import { MOCK_ECONOMY_STORAGE_PREFIX } from './constants';
-import { requestEarnStub as earnStub } from './earnStub';
-import { applyEquip, applyPurchase, defaultEconomy, serializeEconomy } from './logic';
+import {
+  applyAdReward,
+  applyEquip,
+  applyPurchase,
+  checkAdEarnEligibility,
+  defaultEconomy,
+  normalizeAdEarn,
+  serializeEconomy,
+} from './logic';
 import { readMockAdminFlag } from './adminAuth';
 import {
   normalizeLoadout,
+  type AdEarnEligibility,
+  type AdRewardResult,
   type CosmeticSlot,
   type EconomyClient,
   type EconomySnapshot,
@@ -15,6 +24,7 @@ type Stored = {
   coins: number;
   owned: string[];
   equipped: ReturnType<typeof normalizeLoadout>;
+  adEarn?: ReturnType<typeof normalizeAdEarn>;
 };
 
 export class MockEconomy implements EconomyClient {
@@ -36,6 +46,7 @@ export class MockEconomy implements EconomyClient {
         owned: stored.owned,
         equipped: normalizeLoadout(stored.equipped),
         isAdmin,
+        adEarn: normalizeAdEarn(stored.adEarn),
       };
     } else {
       this.state = defaultEconomy(isAdmin);
@@ -75,8 +86,17 @@ export class MockEconomy implements EconomyClient {
     return result;
   }
 
-  async requestEarnStub() {
-    const result = await earnStub();
+  getAdEarnEligibility(now = Date.now()): AdEarnEligibility {
+    return checkAdEarnEligibility(this.state, now);
+  }
+
+  async grantAdReward(now = Date.now()): Promise<AdRewardResult> {
+    const result = applyAdReward(this.state, now);
+    if (result.ok) {
+      this.state = result.state;
+      persist(this.selfId, this.state);
+      this.emit();
+    }
     return result;
   }
 
@@ -103,6 +123,7 @@ function readStorage(selfId: string): Stored | null {
       coins: typeof parsed.coins === 'number' ? parsed.coins : 0,
       owned: parsed.owned.filter((id) => typeof id === 'string'),
       equipped: normalizeLoadout(parsed.equipped),
+      adEarn: normalizeAdEarn(parsed.adEarn),
     };
   } catch {
     return null;

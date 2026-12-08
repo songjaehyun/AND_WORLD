@@ -1,3 +1,4 @@
+import { createRewardedAdProvider } from '../economy/ads';
 import { CATALOG, SLOT_LABELS, getItem } from '../economy/catalog';
 import { ADMIN_COINS_LABEL } from '../economy/constants';
 import type {
@@ -5,6 +6,10 @@ import type {
   EconomyClient,
   EconomySnapshot,
 } from '../economy/types';
+import {
+  isRewardedAdModalOpen,
+  openRewardedAdModal,
+} from './rewardedAdModal';
 
 type PanelKind = 'shop' | 'wardrobe' | null;
 
@@ -12,6 +17,10 @@ let economy: EconomyClient | null = null;
 let active: PanelKind = null;
 let onEquipApplied: ((state: EconomySnapshot) => void) | null = null;
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
+const adProvider = createRewardedAdProvider();
+let earnBusy = false;
 
 const SLOTS: CosmeticSlot[] = ['hat', 'clothes', 'shoes'];
 
@@ -27,16 +36,18 @@ export function wireEconomyPanels(
   const shopClose = document.querySelector<HTMLButtonElement>('#shop-close');
   const wardrobeClose =
     document.querySelector<HTMLButtonElement>('#wardrobe-close');
-  const earnBtn = document.querySelector<HTMLButtonElement>('#earn-stub-btn');
+  const earnHudBtn = document.querySelector<HTMLButtonElement>('#earn-ad-btn');
+  const earnShopBtn = document.querySelector<HTMLButtonElement>('#earn-stub-btn');
 
   shopBtn?.addEventListener('click', () => openPanel('shop'));
   wardrobeBtn?.addEventListener('click', () => openPanel('wardrobe'));
   shopClose?.addEventListener('click', () => closePanels());
   wardrobeClose?.addEventListener('click', () => closePanels());
-  earnBtn?.addEventListener('click', () => void onEarnStub());
+  earnHudBtn?.addEventListener('click', () => void onEarnAd());
+  earnShopBtn?.addEventListener('click', () => void onEarnAd());
 
   const onKey = (ev: KeyboardEvent) => {
-    if (ev.key === 'Escape' && active) {
+    if (ev.key === 'Escape' && active && !isRewardedAdModalOpen()) {
       ev.preventDefault();
       closePanels();
     }
@@ -45,6 +56,7 @@ export function wireEconomyPanels(
 
   const unsub = client.subscribe((state) => {
     renderCoins(state);
+    renderEarnButtons(state);
     if (active === 'shop') renderShop(state);
     if (active === 'wardrobe') renderWardrobe(state);
   });
@@ -57,6 +69,8 @@ export function wireEconomyPanels(
     economy = null;
     showEconomyHud(false);
     closePanels();
+    hideToast();
+    clearCooldownTimer();
   };
 }
 
@@ -64,9 +78,9 @@ export function isEconomyPanelOpen(): boolean {
   return active !== null;
 }
 
-/** True when any overlay should pause WASD (shop/wardrobe). */
+/** True when any overlay should pause WASD (shop/wardrobe/ad modal). */
 export function isBlockingOverlayOpen(): boolean {
-  return active !== null;
+  return active !== null || isRewardedAdModalOpen();
 }
 
 function showEconomyHud(visible: boolean): void {
@@ -98,6 +112,70 @@ function renderCoins(state: EconomySnapshot): void {
     ? ADMIN_COINS_LABEL
     : String(Math.floor(state.coins));
   el.dataset.admin = state.isAdmin ? '1' : '0';
+}
+
+function clearCooldownTimer(): void {
+  if (cooldownTimer) {
+    clearTimeout(cooldownTimer);
+    cooldownTimer = null;
+  }
+}
+
+function scheduleEarnButtonRefresh(retryAfterMs: number): void {
+  clearCooldownTimer();
+  const wait = Math.max(250, retryAfterMs + 50);
+  cooldownTimer = setTimeout(() => {
+    cooldownTimer = null;
+    const state = economy?.getState();
+    if (state) renderEarnButtons(state);
+  }, wait);
+}
+
+function renderEarnButtons(state: EconomySnapshot): void {
+  const hudBtn = document.querySelector<HTMLButtonElement>('#earn-ad-btn');
+  const shopBtn = document.querySelector<HTMLButtonElement>('#earn-stub-btn');
+  const buttons = [hudBtn, shopBtn].filter(
+    (b): b is HTMLButtonElement => !!b,
+  );
+
+  let retryAfterMs: number | null = null;
+
+  for (const btn of buttons) {
+    if (state.isAdmin) {
+      btn.hidden = true;
+      btn.disabled = true;
+      continue;
+    }
+    btn.hidden = false;
+    const eligibility = economy?.getAdEarnEligibility();
+    if (!eligibility || earnBusy) {
+      btn.disabled = earnBusy;
+      continue;
+    }
+    if (!eligibility.ok) {
+      btn.disabled = eligibility.reason === 'daily_cap';
+      btn.title = eligibility.message;
+      btn.textContent =
+        eligibility.reason === 'cooldown'
+          ? '광고 대기 중…'
+          : eligibility.reason === 'daily_cap'
+            ? '오늘 광고 한도 도달'
+            : '광고 보고 코인 받기';
+      if (
+        eligibility.reason === 'cooldown' &&
+        typeof eligibility.retryAfterMs === 'number'
+      ) {
+        retryAfterMs = eligibility.retryAfterMs;
+      }
+    } else {
+      btn.disabled = false;
+      btn.title = `시청 완료 시 ${eligibility.reward} 코인 (오늘 ${eligibility.remainingToday}회 남음)`;
+      btn.textContent = '광고 보고 코인 받기';
+    }
+  }
+
+  if (retryAfterMs != null) scheduleEarnButtonRefresh(retryAfterMs);
+  else clearCooldownTimer();
 }
 
 function renderShop(state: EconomySnapshot): void {
@@ -242,14 +320,76 @@ async function onEquip(
   setStatus(itemId ? '장착했습니다.' : '장착을 해제했습니다.');
 }
 
-async function onEarnStub(): Promise<void> {
-  if (!economy) return;
-  const result = await economy.requestEarnStub();
-  if (result.granted === 0 && 'reason' in result) {
-    setStatus(result.reason);
+async function onEarnAd(): Promise<void> {
+  if (!economy || earnBusy || isRewardedAdModalOpen()) return;
+
+  const eligibility = economy.getAdEarnEligibility();
+  if (!eligibility.ok) {
+    setStatus(eligibility.message);
+    showToast(eligibility.message);
+    renderEarnButtons(economy.getState());
     return;
   }
-  setStatus('적립 스텁 완료.');
+
+  if (!adProvider.isAvailable()) {
+    const msg = '지금은 광고를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.';
+    setStatus(msg);
+    showToast(msg);
+    return;
+  }
+
+  earnBusy = true;
+  renderEarnButtons(economy.getState());
+
+  await openRewardedAdModal({
+    rewardHint: eligibility.reward,
+    remainingToday: eligibility.remainingToday,
+    run: async ({ onProgress, signal }) => {
+      const result = await adProvider.showRewarded({ onProgress, signal });
+      if (result.status === 'completed') return 'completed';
+      if (result.status === 'dismissed') return 'dismissed';
+      return 'unavailable';
+    },
+    onClosed: (outcome) => {
+      void finishEarn(outcome);
+    },
+  });
+}
+
+async function finishEarn(
+  outcome: 'completed' | 'dismissed' | 'unavailable',
+): Promise<void> {
+  try {
+    if (!economy) return;
+
+    if (outcome === 'dismissed') {
+      const msg = '광고를 끝까지 보지 않아 코인이 지급되지 않았습니다.';
+      setStatus(msg);
+      showToast(msg);
+      return;
+    }
+
+    if (outcome === 'unavailable') {
+      const msg = '광고를 재생할 수 없습니다. 나중에 다시 시도해 주세요.';
+      setStatus(msg);
+      showToast(msg);
+      return;
+    }
+
+    const result = await economy.grantAdReward();
+    if (!result.ok) {
+      setStatus(result.message);
+      showToast(result.message);
+      return;
+    }
+
+    const msg = `${result.granted} 코인을 받았어요!`;
+    setStatus(msg);
+    showToast(msg);
+  } finally {
+    earnBusy = false;
+    if (economy) renderEarnButtons(economy.getState());
+  }
 }
 
 function setStatus(text: string): void {
@@ -259,4 +399,24 @@ function setStatus(text: string): void {
   statusTimer = setTimeout(() => {
     for (const el of els) el.textContent = '';
   }, 3200);
+}
+
+function showToast(text: string): void {
+  let toast = document.querySelector<HTMLElement>('#economy-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'economy-toast';
+    toast.className = 'economy-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    document.querySelector('#shell')?.appendChild(toast);
+  }
+  toast.textContent = text;
+  toast.classList.add('is-visible');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => hideToast(), 3400);
+}
+
+function hideToast(): void {
+  document.querySelector('#economy-toast')?.classList.remove('is-visible');
 }

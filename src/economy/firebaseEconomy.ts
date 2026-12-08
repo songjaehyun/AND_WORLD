@@ -1,10 +1,19 @@
 import { get, onValue, ref, set, update } from 'firebase/database';
 import { getFirebaseOrNull } from '../config/firebase';
 import { isCurrentUserAdmin } from './adminAuth';
-import { requestEarnStub as earnStub } from './earnStub';
-import { applyEquip, applyPurchase, defaultEconomy, serializeEconomy } from './logic';
+import {
+  applyAdReward,
+  applyEquip,
+  applyPurchase,
+  checkAdEarnEligibility,
+  defaultEconomy,
+  normalizeAdEarn,
+  serializeEconomy,
+} from './logic';
 import {
   normalizeLoadout,
+  type AdEarnEligibility,
+  type AdRewardResult,
   type CosmeticSlot,
   type EconomyClient,
   type EconomySnapshot,
@@ -16,6 +25,7 @@ type DbEconomy = {
   coins?: number;
   owned?: string[];
   equipped?: { hat?: string | null; clothes?: string | null; shoes?: string | null };
+  adEarn?: { dayKey?: string; count?: number; lastAt?: number };
 };
 
 export class FirebaseEconomy implements EconomyClient {
@@ -60,6 +70,7 @@ export class FirebaseEconomy implements EconomyClient {
           : [],
         equipped: normalizeLoadout(val.equipped),
         isAdmin,
+        adEarn: normalizeAdEarn(val.adEarn),
       };
     }
 
@@ -78,6 +89,7 @@ export class FirebaseEconomy implements EconomyClient {
           : this.state.owned,
         equipped: normalizeLoadout(row.equipped),
         isAdmin: this.state.isAdmin,
+        adEarn: normalizeAdEarn(row.adEarn ?? this.state.adEarn),
       };
       this.emit();
     });
@@ -114,8 +126,17 @@ export class FirebaseEconomy implements EconomyClient {
     return result;
   }
 
-  async requestEarnStub() {
-    return earnStub();
+  getAdEarnEligibility(now = Date.now()): AdEarnEligibility {
+    return checkAdEarnEligibility(this.state, now);
+  }
+
+  async grantAdReward(now = Date.now()): Promise<AdRewardResult> {
+    const result = applyAdReward(this.state, now);
+    if (!result.ok) return result;
+    this.state = result.state;
+    await this.persist();
+    this.emit();
+    return result;
   }
 
   async disconnect(): Promise<void> {

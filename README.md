@@ -81,9 +81,14 @@ Production should rely on Firebase Auth + authorized domains + RTDB rules so onl
 
 **Production triage (Pages):** Inspect the deployed `/AND_WORLD/assets/index-*.js` for baked `VITE_ADMIN_EMAIL` / `VITE_ADMIN_USERNAME`. If they already match the Firebase Email/Password admin and Auth authorized domains include `songjaehyun.github.io`, a generic failure was previously hiding either a wrong password or an RTDB rules block on `admins/{uid}` reads — this build surfaces those reasons on the Admin tab.
 
+### Coin earn (rewarded ads stub)
+
+Regular players tap **광고 보고 코인 받기** on the economy HUD (or shop footer). A short stub “ad” plays; finishing it grants coins into `users/{uid}/economy` (same path as shop). Early close = no coins. Limits: reward amount + daily cap + short cooldown persist on the economy node. Admins already have unlimited coins and do not see the button.
+
+The client uses a `RewardedAdProvider` adapter (`StubRewardedAdProvider` today). TODO: swap in Google AdSense / Ad Manager rewarded units via env (`VITE_ADS_*`) — no ad secrets are hardcoded.
+
 ### Stubbed (not in this release)
 
-- **Ad-reward coin earn** — `requestEarnStub` / “Earn coins (ads later)” button.
 - **Email recovery codes** — “Find id / password via email (soon)”; email is stored on the profile for a future code flow.
 
 ### Test proximity chat with two clients (no Firebase)
@@ -104,9 +109,10 @@ Without Firebase, presence + chat sync across same-browser tabs via `BroadcastCh
 | Send | Enter while chat focused |
 | Leave chat / close panels / move again | Esc |
 | Shop / Wardrobe | HUD buttons (overlays; hangout stays visible) |
+| Earn coins (players) | **광고 보고 코인 받기** (HUD / shop; stub ad → grant) |
 | Wedding codes (admin) | **결혼식 코드** HUD button |
 
-Korean (and other) input is supported in the chat field. Movement pauses while chat or economy panels are focused.
+Korean (and other) input is supported in the chat field. Movement pauses while chat, economy panels, or the ad modal are focused.
 
 ### Coded rooms (결혼식장 · 노래방)
 
@@ -216,7 +222,7 @@ Note: unlimited admin coins are enforced in the client when `admins/{uid}` is tr
 |------|---------|
 | `usernames/{username}` | Login index: `uid`, `email` |
 | `users/{uid}/profile` | `username`, `nickname`, `email`, `createdAt` |
-| `users/{uid}/economy` | `coins`, `owned[]`, `equipped{hat,clothes,shoes}` |
+| `users/{uid}/economy` | `coins`, `owned[]`, `equipped{hat,clothes,shoes}`, `adEarn{dayKey,count,lastAt}` |
 | `admins/{uid}` | `true` for admin unlimited coins |
 | `rooms/{roomId}/players/{uid}` | Presence: `name`, `x`, `y`, `color`, `equipped`, `scene`, `roomKey`, `updatedAt` |
 | `rooms/{roomId}/messages/{msgId}` | Ephemeral speech |
@@ -255,7 +261,7 @@ Characters, park props, and building meshes are original procedural geometry (no
 src/
   auth/         player signup/login + recovery stub; admin entry wiring
   config/       env + Firebase init
-  economy/      catalog, coins, shop logic, admin gate helpers, earn stub
+  economy/      catalog, coins, shop logic, admin gate, rewarded-ad adapter + stub
   net/          presence + proximity chat (Firebase + mock), scene + roomKey
   rooms/        coded wedding/karaoke room store (Firebase + mock), TTL/caps
   world/        Three.js boot, park, interiors, characters, overlays, scenes

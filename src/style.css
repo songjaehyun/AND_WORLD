@@ -676,6 +676,13 @@ body {
   font-size: 0.8rem;
 }
 
+.cafe-menu-balance {
+  margin: 0 0 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .side-panel__foot {
   margin-top: auto;
   padding-top: 0.55rem;
@@ -708,6 +715,22 @@ body {
   align-items: center;
   padding: 0.45rem 0.2rem;
   border-bottom: 1px solid rgba(127, 158, 134, 0.12);
+}
+
+/* Cafe rows have meta + button only (no swatch) — beat shop's 3-col grid. */
+.catalog-row.cafe-drink-row {
+  grid-template-columns: 1fr auto;
+}
+
+.catalog-row.cafe-drink-row .catalog-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.catalog-row.cafe-drink-row .catalog-meta strong,
+.catalog-row.cafe-drink-row .catalog-meta span {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
 .catalog-row.is-equipped {
@@ -1353,6 +1376,63 @@ body {
   flex: 1;
   font-size: 0.85rem;
   color: rgba(239, 230, 216, 0.7);
+}
+
+/* Proximity sit / stand — same on desktop + mobile; right of joystick */
+.sit-action {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  bottom: max(7.75rem, calc(env(safe-area-inset-bottom, 0px) + 6.75rem));
+  z-index: 12;
+  min-width: 5.5rem;
+  min-height: 2.85rem;
+  padding: 0.65rem 1.15rem;
+  border: 1.5px solid rgba(210, 167, 106, 0.55);
+  border-radius: 999px;
+  background: rgba(28, 26, 22, 0.9);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 0.16s ease, transform 0.16s ease, background 0.12s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.sit-action.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.sit-action.is-stand {
+  border-color: rgba(127, 158, 134, 0.55);
+}
+
+.sit-action:hover,
+.sit-action:focus-visible {
+  background: rgba(42, 38, 32, 0.96);
+  outline: none;
+}
+
+.sit-action:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+@media (max-width: 640px) {
+  .sit-action {
+    right: max(0.85rem, env(safe-area-inset-right, 0px));
+    bottom: max(8.5rem, calc(env(safe-area-inset-bottom, 0px) + 7.5rem));
+    min-width: 5.25rem;
+    min-height: 3rem;
+    font-size: 1.05rem;
+  }
 }
 
 /* Mobile virtual joystick — below modals/chat; pointer-events only on the stick */

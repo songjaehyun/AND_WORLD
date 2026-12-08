@@ -3,6 +3,7 @@ import { getFirebaseOrNull } from '../config/firebase';
 import { isCurrentUserAdmin } from './adminAuth';
 import {
   applyAdReward,
+  applyCafePurchase,
   applyEquip,
   applyPurchase,
   checkAdEarnEligibility,
@@ -14,6 +15,7 @@ import {
   normalizeLoadout,
   type AdEarnEligibility,
   type AdRewardResult,
+  type CafePurchaseResult,
   type CosmeticSlot,
   type EconomyClient,
   type EconomySnapshot,
@@ -110,6 +112,15 @@ export class FirebaseEconomy implements EconomyClient {
 
   async purchase(itemId: string): Promise<PurchaseResult> {
     const result = applyPurchase(this.state, itemId);
+    if (!result.ok) return result;
+    this.state = result.state;
+    await this.persist();
+    this.emit();
+    return result;
+  }
+
+  async buyCafeDrink(drinkId: string): Promise<CafePurchaseResult> {
+    const result = applyCafePurchase(this.state, drinkId);
     if (!result.ok) return result;
     this.state = result.state;
     await this.persist();

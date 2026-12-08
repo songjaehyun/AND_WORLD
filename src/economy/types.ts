@@ -42,6 +42,11 @@ export type PurchaseResult =
   | { ok: true; state: EconomySnapshot }
   | { ok: false; reason: 'already_owned' | 'not_enough_coins' | 'unknown_item' };
 
+/** Cafe drink buy — deduct coins only (no inventory / wardrobe). */
+export type CafePurchaseResult =
+  | { ok: true; state: EconomySnapshot; drinkId: string }
+  | { ok: false; reason: 'not_enough_coins' | 'unknown_item' };
+
 export type EquipResult =
   | { ok: true; state: EconomySnapshot }
   | { ok: false; reason: 'not_owned' | 'unknown_item' | 'wrong_slot' };
@@ -65,6 +70,8 @@ export interface EconomyClient {
   getState(): EconomySnapshot;
   subscribe(onChange: (state: EconomySnapshot) => void): () => void;
   purchase(itemId: string): Promise<PurchaseResult>;
+  /** Buy a cafe drink (consumable). Same coin path as shop; never adds to owned. */
+  buyCafeDrink(drinkId: string): Promise<CafePurchaseResult>;
   equip(itemId: string | null, slot: CosmeticSlot): Promise<EquipResult>;
   /** Whether the player may start a rewarded ad right now. */
   getAdEarnEligibility(now?: number): AdEarnEligibility;

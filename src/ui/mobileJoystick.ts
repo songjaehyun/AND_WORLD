@@ -12,7 +12,7 @@ function isInteractiveUi(target: EventTarget | null): boolean {
   if (!el?.closest) return false;
   return Boolean(
     el.closest(
-      'input, textarea, button, select, a, label, .side-panel, .door-prompt, .saju-panel, .rewarded-ad-modal, .join-screen, .chat-dock, .economy-hud, .auth-form',
+      'input, textarea, button, select, a, label, .side-panel, .door-prompt, .saju-panel, .rewarded-ad-modal, .join-screen, .chat-dock, .economy-hud, .auth-form, .cafe-menu-panel, .sit-action',
     ),
   );
 }

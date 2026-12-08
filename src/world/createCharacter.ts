@@ -15,6 +15,7 @@ export type CharacterRig = {
   rightArm: THREE.Mesh;
   walkPhase: number;
   facing: number;
+  seated: boolean;
   /** Slot groups cleared/rebuilt when loadout changes */
   hatSlot: THREE.Group;
   clothesExtras: THREE.Group;
@@ -158,6 +159,7 @@ export function createCharacter(
     rightArm,
     walkPhase: Math.random() * Math.PI * 2,
     facing: 0,
+    seated: false,
     hatSlot,
     clothesExtras,
     shoesSlot,
@@ -386,6 +388,10 @@ export function animateCharacterWalk(
   dz: number,
   dt: number,
 ): void {
+  if (rig.seated) {
+    applySeatedPose(rig, dt);
+    return;
+  }
   if (moving) {
     const targetFacing = Math.atan2(dx, dz);
     let delta = targetFacing - rig.facing;
@@ -407,5 +413,39 @@ export function animateCharacterWalk(
     rig.leftArm.rotation.x *= 0.85;
     rig.rightArm.rotation.x *= 0.85;
     rig.body.position.y *= 0.85;
+  }
+}
+
+/** Sit: tuck legs, drop torso slightly, keep facing. */
+export function applySeatedPose(rig: CharacterRig, dt = 1 / 30): void {
+  const t = Math.min(1, dt * 8);
+  const legTarget = 1.15;
+  const armTarget = 0.25;
+  const bodyDrop = -6.5;
+  rig.leftLeg.rotation.x += (legTarget - rig.leftLeg.rotation.x) * t;
+  rig.rightLeg.rotation.x += (legTarget - rig.rightLeg.rotation.x) * t;
+  rig.leftArm.rotation.x += (armTarget - rig.leftArm.rotation.x) * t;
+  rig.rightArm.rotation.x += (armTarget - rig.rightArm.rotation.x) * t;
+  rig.body.position.y += (bodyDrop - rig.body.position.y) * t;
+  rig.body.rotation.y = rig.facing;
+}
+
+export function setCharacterSeated(
+  rig: CharacterRig,
+  seated: boolean,
+  yaw?: number,
+): void {
+  rig.seated = seated;
+  if (typeof yaw === 'number') {
+    rig.facing = yaw;
+    rig.body.rotation.y = yaw;
+  }
+  if (!seated) {
+    // Soft reset — walk anim will settle limbs.
+    rig.leftLeg.rotation.x = 0;
+    rig.rightLeg.rotation.x = 0;
+    rig.leftArm.rotation.x = 0;
+    rig.rightArm.rotation.x = 0;
+    rig.body.position.y = 0;
   }
 }

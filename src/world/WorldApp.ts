@@ -23,6 +23,16 @@ import {
   showSajuPanel,
 } from '../ui/sajuPanel';
 import {
+  hideCafeMenu,
+  isCafeMenuOpen,
+  showCafeMenu,
+} from '../ui/cafeMenu';
+import {
+  hideSitAction,
+  setSitAction,
+  wireSitAction,
+} from '../ui/sitAction';
+import {
   PLAYER_RADIUS,
   PLAYER_SPEED,
   SPAWN,
@@ -36,6 +46,7 @@ import {
   applyLoadout,
   createCharacter,
   loadoutKey,
+  setCharacterSeated,
   setCharacterWorldPos,
   type CharacterRig,
 } from './createCharacter';
@@ -65,6 +76,13 @@ import {
   type BuildingId,
   type SceneId,
 } from './scenes';
+import {
+  buildSeatRegistry,
+  CAFE_COUNTER_TRIGGER_RADIUS,
+  CAFE_COUNTER_WORLD,
+  findNearestSeat,
+  type SeatDef,
+} from './seats';
 
 type RemoteRig = {
   character: CharacterRig;
@@ -74,6 +92,7 @@ type RemoteRig = {
   loadoutKey: string;
   scene: SceneId;
   roomKey: string | null;
+  seated: boolean;
 };
 
 export type WorldAppOptions = {
@@ -119,11 +138,24 @@ export class WorldApp {
   private lastPromptKey: string | null = null;
   private doorBusy = false;
 
+  private seats: SeatDef[] = buildSeatRegistry();
+  private seated = false;
+  private currentSeat: SeatDef | null = null;
+  /** Nearest seat while standing — used by the proximity 「앉기」 button. */
+  private nearbySeat: SeatDef | null = null;
+  /** Ignore stick/WASD briefly after sitting so mobile stick doesn't fight sit. */
+  private sitGraceUntil = 0;
+  private sitLerpFrom: { x: number; z: number } | null = null;
+  private sitLerpT = 1;
+  /** Brief lockout so stand → sit doesn't instantly re-trigger on the same seat. */
+  private sitButtonCooldownUntil = 0;
+
   private unsubPlayers: (() => void) | null = null;
   private unsubChat: (() => void) | null = null;
   private unsubFocus: (() => void) | null = null;
   private unsubKeys: (() => void) | null = null;
   private unsubJoystick: (() => void) | null = null;
+  private unsubSitAction: (() => void) | null = null;
   private raf = 0;
   private running = false;
 
@@ -195,6 +227,12 @@ export class WorldApp {
     this.unsubKeys = wireMovementKeys();
     const shell = document.querySelector<HTMLElement>('#shell') ?? this.container;
     this.unsubJoystick = wireMobileJoystick(shell);
+    this.unsubSitAction = wireSitAction({
+      onSit: () => {
+        if (this.nearbySeat) this.sitOn(this.nearbySeat);
+      },
+      onStand: () => this.standUp(),
+    });
     this.unsubFocus = onChatFocusChange((focused) => {
       this.chatFocused = focused;
       this.proximityTarget = focused ? 0.55 : 0;
@@ -246,6 +284,49 @@ export class WorldApp {
     this.presence.publishPosition(x, z);
   }
 
+  /** Dev/demo helper: enter an open building (or park exit). */
+  debugEnterScene(sceneId: SceneId, roomKey: string | null = null): void {
+    if (sceneId === DEFAULT_SCENE) {
+      const b = BUILDINGS.find((x) => x.id === this.currentScene);
+      if (b) this.exitBuilding(b);
+      return;
+    }
+    const b = BUILDINGS.find((x) => x.id === sceneId);
+    if (!b) return;
+    this.enterBuilding(b, roomKey);
+  }
+
+  /** Dev/demo helper: place near a seat in the current scene. */
+  debugGoToSeat(index = 0): void {
+    const inScene = this.seats.filter((s) => s.scene === this.currentScene);
+    const seat = inScene[index] ?? inScene[0];
+    if (!seat) return;
+    this.standUp();
+    this.localPos = { x: seat.x + 8, z: seat.z + 8 };
+    if (this.local) {
+      setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
+    }
+    this.presence.publishPosition(this.localPos.x, this.localPos.z);
+    this.lastPromptKey = null;
+    this.promptCooldownUntil = 0;
+  }
+
+  /** Dev/demo helper: stand in front of the cafe counter. */
+  debugGoToCafeCounter(): void {
+    if (this.currentScene !== 'cafe') this.debugEnterScene('cafe');
+    this.standUp();
+    this.localPos = {
+      x: CAFE_COUNTER_WORLD.x,
+      z: CAFE_COUNTER_WORLD.z - 10,
+    };
+    if (this.local) {
+      setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
+    }
+    this.presence.publishPosition(this.localPos.x, this.localPos.z);
+    this.lastPromptKey = null;
+    this.promptCooldownUntil = 0;
+  }
+
   private spawnLocal(me: PlayerState): void {
     const equipped = me.equipped ?? emptyLoadout();
     this.local = createCharacter(me.color, me.name, equipped);
@@ -284,10 +365,12 @@ export class WorldApp {
       const key = loadoutKey(equipped);
       const scene = p.scene ?? DEFAULT_SCENE;
       const roomKey = p.roomKey ?? null;
+      const seated = p.seated === true;
       let rig = this.remotes.get(p.id);
       if (!rig) {
         const character = createCharacter(p.color, p.name, equipped);
         setCharacterWorldPos(character, p.x, p.y);
+        if (seated) setCharacterSeated(character, true, p.seatYaw ?? 0);
         this.scene.add(character.root);
         rig = {
           character,
@@ -297,11 +380,23 @@ export class WorldApp {
           loadoutKey: key,
           scene,
           roomKey,
+          seated,
         };
         this.remotes.set(p.id, rig);
       } else if (rig.loadoutKey !== key) {
         applyLoadout(rig.character, equipped);
         rig.loadoutKey = key;
+      }
+      if (rig.seated !== seated) {
+        setCharacterSeated(
+          rig.character,
+          seated,
+          seated ? (p.seatYaw ?? 0) : undefined,
+        );
+        rig.seated = seated;
+      } else if (seated && typeof p.seatYaw === 'number') {
+        rig.character.facing = p.seatYaw;
+        rig.character.body.rotation.y = p.seatYaw;
       }
       rig.target.x = p.x;
       rig.target.z = p.y;
@@ -391,6 +486,7 @@ export class WorldApp {
       this.chatFocused ||
       isChatInputFocused() ||
       isBlockingOverlayOpen() ||
+      isCafeMenuOpen() ||
       isWeddingAdminPanelOpen() ||
       isDoorPromptOpen() ||
       isSajuPanelOpen() ||
@@ -400,7 +496,28 @@ export class WorldApp {
     let vz = axes.y;
     let moving = false;
 
-    if (vx !== 0 || vz !== 0) {
+    // Finish snap/lerp onto the seat cushion.
+    if (this.seated && this.sitLerpFrom && this.currentSeat && this.sitLerpT < 1) {
+      this.sitLerpT = Math.min(1, this.sitLerpT + dt / 0.35);
+      const t = easeOutCubic(this.sitLerpT);
+      this.localPos.x =
+        this.sitLerpFrom.x + (this.currentSeat.x - this.sitLerpFrom.x) * t;
+      this.localPos.z =
+        this.sitLerpFrom.z + (this.currentSeat.z - this.sitLerpFrom.z) * t;
+      if (this.sitLerpT >= 1) this.sitLerpFrom = null;
+    } else if (this.seated) {
+      // Stick/WASD stands up after a short grace (avoids fighting mobile joystick).
+      const stickMag = Math.hypot(vx, vz);
+      const pastGrace = performance.now() >= this.sitGraceUntil;
+      if (pastGrace && stickMag > 0.55) {
+        this.standUp();
+      } else {
+        vx = 0;
+        vz = 0;
+      }
+    }
+
+    if (!this.seated && (vx !== 0 || vz !== 0)) {
       const len = Math.hypot(vx, vz) || 1;
       vx /= len;
       vz /= len;
@@ -463,7 +580,7 @@ export class WorldApp {
       const nz = cur.z + (rig.target.z - cur.z) * lerpT;
       const dx = rig.target.x - cur.x;
       const dz = rig.target.z - cur.z;
-      const remoteMoving = Math.hypot(dx, dz) > 0.4;
+      const remoteMoving = !rig.seated && Math.hypot(dx, dz) > 0.4;
       setCharacterWorldPos(rig.character, nx, nz);
       animateCharacterWalk(
         rig.character,
@@ -478,6 +595,7 @@ export class WorldApp {
       this.refreshNearbyChat();
     }
 
+    this.updateSitActionUi();
     this.checkDoors();
     this.projectOverlays();
   }
@@ -510,7 +628,17 @@ export class WorldApp {
   }
 
   private checkDoors(): void {
-    if (isDoorPromptOpen() || isSajuPanelOpen() || this.doorBusy) return;
+    // Sitting uses proximity buttons — skip door prompts while seated.
+    if (this.seated) return;
+
+    if (
+      isDoorPromptOpen() ||
+      isSajuPanelOpen() ||
+      isCafeMenuOpen() ||
+      this.doorBusy
+    ) {
+      return;
+    }
     if (performance.now() < this.promptCooldownUntil) return;
     if (
       this.chatFocused ||
@@ -587,6 +715,34 @@ export class WorldApp {
       }
     }
 
+    // Cafe: order at the counter (before exit).
+    if (this.currentScene === 'cafe') {
+      const counterDist = Math.hypot(
+        this.localPos.x - CAFE_COUNTER_WORLD.x,
+        this.localPos.z - CAFE_COUNTER_WORLD.z,
+      );
+      if (counterDist <= CAFE_COUNTER_TRIGGER_RADIUS) {
+        const key = 'cafe:menu';
+        if (this.lastPromptKey === key) return;
+        this.lastPromptKey = key;
+        showDoorPrompt({
+          message: '카페 메뉴를 보시겠습니까?',
+          onChoose: (choice) => {
+            this.promptCooldownUntil = performance.now() + 500;
+            if (choice === 'yes') {
+              showCafeMenu({
+                onClose: () => {
+                  this.promptCooldownUntil = performance.now() + 700;
+                  this.lastPromptKey = 'cafe:menu';
+                },
+              });
+            }
+          },
+        });
+        return;
+      }
+    }
+
     const b = BUILDINGS.find((x) => x.id === this.currentScene);
     if (!b) return;
     const dist = Math.hypot(
@@ -610,6 +766,73 @@ export class WorldApp {
     } else {
       this.lastPromptKey = null;
     }
+  }
+
+  /** Proximity 「앉기」 / 「일어서기」 button — no yes/no modal. */
+  private updateSitActionUi(): void {
+    const blocked =
+      this.doorBusy ||
+      isDoorPromptOpen() ||
+      isSajuPanelOpen() ||
+      isCafeMenuOpen() ||
+      isBlockingOverlayOpen() ||
+      isWeddingAdminPanelOpen();
+
+    if (blocked) {
+      hideSitAction();
+      return;
+    }
+
+    if (this.seated) {
+      this.nearbySeat = this.currentSeat;
+      setSitAction('stand');
+      return;
+    }
+
+    if (performance.now() < this.sitButtonCooldownUntil) {
+      this.nearbySeat = null;
+      hideSitAction();
+      return;
+    }
+
+    const seat = findNearestSeat(
+      this.seats,
+      this.currentScene,
+      this.localPos.x,
+      this.localPos.z,
+    );
+    this.nearbySeat = seat;
+    if (seat) setSitAction('sit');
+    else hideSitAction();
+  }
+
+  private sitOn(seat: SeatDef): void {
+    this.seated = true;
+    this.currentSeat = seat;
+    this.nearbySeat = seat;
+    this.sitLerpFrom = { x: this.localPos.x, z: this.localPos.z };
+    this.sitLerpT = 0;
+    this.sitGraceUntil = performance.now() + 650;
+    clearMovementKeys();
+    if (this.local) setCharacterSeated(this.local, true, seat.yaw);
+    this.presence.publishPosition(seat.x, seat.z);
+    this.presence.publishSeated(true, seat.yaw);
+    setSitAction('stand');
+  }
+
+  private standUp(): void {
+    if (!this.seated) return;
+    this.seated = false;
+    this.currentSeat = null;
+    this.sitLerpFrom = null;
+    this.sitLerpT = 1;
+    if (this.local) setCharacterSeated(this.local, false);
+    this.presence.publishSeated(false);
+    this.presence.publishPosition(this.localPos.x, this.localPos.z);
+    // Avoid instant re-sit on the same cushion after tapping 일어서기.
+    this.sitButtonCooldownUntil = performance.now() + 450;
+    this.nearbySeat = null;
+    hideSitAction();
   }
 
   private beginEnter(b: BuildingDef): void {
@@ -689,6 +912,8 @@ export class WorldApp {
   }
 
   private enterBuilding(b: BuildingDef, roomKey: string | null): void {
+    this.forceStandQuiet();
+    hideCafeMenu();
     this.localPos = { x: b.interiorSpawn.x, z: b.interiorSpawn.z };
     if (this.local) setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
     // Camera from the exit side looking into the room (altar / stage / counter).
@@ -704,6 +929,8 @@ export class WorldApp {
   }
 
   private exitBuilding(b: BuildingDef): void {
+    this.forceStandQuiet();
+    hideCafeMenu();
     this.localPos = { x: b.exitSpawn.x, z: b.exitSpawn.z };
     if (this.local) setCharacterWorldPos(this.local, this.localPos.x, this.localPos.z);
     this.camera.position.set(this.localPos.x, 220, this.localPos.z + 250);
@@ -715,6 +942,17 @@ export class WorldApp {
     this.setSceneHud(DEFAULT_SCENE, null);
     this.syncRemotes(this.players);
     this.refreshNearbyChat();
+  }
+
+  /** Clear local sit state without an extra presence publish (scene publish already stands). */
+  private forceStandQuiet(): void {
+    this.seated = false;
+    this.currentSeat = null;
+    this.nearbySeat = null;
+    this.sitLerpFrom = null;
+    this.sitLerpT = 1;
+    if (this.local) setCharacterSeated(this.local, false);
+    hideSitAction();
   }
 
   private applySceneVisuals(sceneId: SceneId): void {
@@ -809,8 +1047,12 @@ export class WorldApp {
     this.unsubKeys?.();
     this.unsubJoystick?.();
     this.unsubJoystick = null;
+    this.unsubSitAction?.();
+    this.unsubSitAction = null;
     hideDoorPrompt();
     hideSajuPanel();
+    hideCafeMenu();
+    hideSitAction();
     this.overlays.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -819,4 +1061,8 @@ export class WorldApp {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
 }

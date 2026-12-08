@@ -25,6 +25,10 @@ export interface PlayerState {
    * null for park and open hangouts (cafe, saju).
    */
   roomKey: string | null;
+  /** True while sitting on a chair/pew/stool/bench. */
+  seated: boolean;
+  /** Body yaw while seated (radians); ignored when not seated. */
+  seatYaw: number;
 }
 
 export interface PresenceClient {
@@ -35,8 +39,18 @@ export interface PresenceClient {
   publishLoadout(equipped: EquippedLoadout): void;
   /** Publish which scene (+ optional coded room) the local player is in. */
   publishScene(scene: SceneId, roomKey?: string | null): void;
+  /** Publish seated pose so remotes can mirror sit posture. */
+  publishSeated(seated: boolean, seatYaw?: number): void;
   subscribe(onChange: (players: PlayerState[]) => void): () => void;
   disconnect(): Promise<void>;
+}
+
+export function normalizeSeated(raw: unknown): boolean {
+  return raw === true;
+}
+
+export function normalizeSeatYaw(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : 0;
 }
 
 export function normalizeEquipped(

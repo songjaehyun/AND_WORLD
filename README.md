@@ -104,7 +104,7 @@ Without Firebase, presence + chat sync across same-browser tabs via `BroadcastCh
 
 | Action | Input |
 |--------|--------|
-| Move | WASD or arrow keys |
+| Move | WASD or arrow keys; on phones/tablets a left virtual joystick (touch / coarse pointer) |
 | Open chat | Enter |
 | Send | Enter while chat focused |
 | Leave chat / close panels / move again | Esc |

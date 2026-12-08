@@ -48,6 +48,7 @@ import {
 } from './input';
 import { WorldOverlays } from './overlays';
 import { isBlockingOverlayOpen } from '../ui/economyPanels';
+import { wireMobileJoystick } from '../ui/mobileJoystick';
 import { isWeddingAdminPanelOpen } from '../ui/weddingAdminPanel';
 import type { CodedRoomStore } from '../rooms/types';
 import { parseRoomKey, roomKeyFor, sameHangoutSpace } from '../rooms/types';
@@ -122,6 +123,7 @@ export class WorldApp {
   private unsubChat: (() => void) | null = null;
   private unsubFocus: (() => void) | null = null;
   private unsubKeys: (() => void) | null = null;
+  private unsubJoystick: (() => void) | null = null;
   private raf = 0;
   private running = false;
 
@@ -191,6 +193,8 @@ export class WorldApp {
     this.running = true;
 
     this.unsubKeys = wireMovementKeys();
+    const shell = document.querySelector<HTMLElement>('#shell') ?? this.container;
+    this.unsubJoystick = wireMobileJoystick(shell);
     this.unsubFocus = onChatFocusChange((focused) => {
       this.chatFocused = focused;
       this.proximityTarget = focused ? 0.55 : 0;
@@ -803,6 +807,8 @@ export class WorldApp {
     this.unsubChat?.();
     this.unsubFocus?.();
     this.unsubKeys?.();
+    this.unsubJoystick?.();
+    this.unsubJoystick = null;
     hideDoorPrompt();
     hideSajuPanel();
     this.overlays.dispose();
